@@ -215,7 +215,7 @@ _PAGE_TEMPLATE = r"""<!DOCTYPE html>
       <button type="button" class="btn btn-secondary" id="pasteBtn">Вставить из буфера</button>
       <label class="btn btn-secondary" style="margin:0;color:var(--text);">
         Выбрать файл (.conf, .txt, .json)
-        <input type="file" id="fileInput" accept=".conf,.txt,.vpn,.json" class="hidden">
+        <input type="file" id="fileInput" accept="text/plain,application/json,.conf,.txt,.json" class="hidden">
       </label>
     </div>
 

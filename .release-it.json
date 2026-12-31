@@ -11,7 +11,8 @@
     "releaseName": "v${version}",
     "assets": [
       "./out/vpn-deck.zip",
-      "./out/vpn-deck-v*.zip"
+      "./out/vpn-deck-v*.zip",
+      "./VPN-Deck-Installer.desktop"
     ],
     "draft": false,
     "preRelease": false

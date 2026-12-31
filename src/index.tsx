@@ -240,9 +240,17 @@ function latencyColor(ms: number | null, tested: boolean): string {
 }
 
 function formatLatency(ms: number | null, tested: boolean): string {
-  if (!tested) return "—";
-  if (ms === null) return "✗";
-  return `${ms} мс`;
+  if (!tested) return "Не проверен";
+  if (ms === null) return "Недоступен";
+  if (ms < 150) return `● Быстрый · ${ms} мс`;
+  if (ms < 300) return `● Средний · ${ms} мс`;
+  return `● Медленный · ${ms} мс`;
+}
+
+function formatLatencyShort(ms: number): string {
+  if (ms < 150) return `быстрый · ${ms} мс`;
+  if (ms < 300) return `средний · ${ms} мс`;
+  return `медленный · ${ms} мс`;
 }
 
 /**
@@ -1196,7 +1204,7 @@ function ServerPickerModal({
                   disabled={controlsDisabled}
                   onClick={() => pick(data.fastest!)}
                 >
-                  ⚡ Быстрейший
+                  ⚡ Выбрать быстрый
                 </DialogButton>
               )}
               <DialogButton
@@ -1212,8 +1220,8 @@ function ServerPickerModal({
           {configName && data && (
             <div style={HINT}>
               {data.checked_at
-                ? `Пинг проверен: ${formatAgo(data.checked_at)}`
-                : "Нажмите «Пропинговать», чтобы измерить скорость серверов и отсортировать список"}
+                ? `Проверено ${formatAgo(data.checked_at)} · быстрые серверы сверху (меньше мс — быстрее)`
+                : "Нажмите «Пропинговать», чтобы найти самый быстрый сервер (меньше мс — быстрее)"}
             </div>
           )}
 
@@ -1297,7 +1305,7 @@ function SubscriptionServerButton({
 
   let desc = cfg.server ?? "—";
   if (cfg.server && cfg.server_latency_ms !== null) {
-    desc = `${cfg.server} · ${cfg.server_latency_ms} мс`;
+    desc = `${cfg.server} · ${formatLatencyShort(cfg.server_latency_ms)}`;
   }
 
   // A whole-row link like Steam's settings entries, not a big button.
