@@ -55,7 +55,7 @@
     .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:700; text-decoration:none; cursor:pointer; border:1px solid var(--border); font-size:15px; }
     .btn-primary { background:var(--accent); color:#05131f; border-color:transparent; }
     .btn-secondary { background:var(--card); color:var(--text); }
-    .demo { width:100%; height:auto; aspect-ratio:16/9; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
+    .demo { width:100%; height:auto; aspect-ratio:16/10; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
     h2 { font-size:26px; margin:48px 0 16px; }
     .cmd-box { background:#090f16; border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .cmd-box code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding-bottom:2px; }
@@ -65,6 +65,9 @@
     .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
     .card h3 { margin:0 0 8px; font-size:18px; }
     .card p { margin:0; color:var(--muted); font-size:14px; }
+    .steps { margin:14px 0 0; padding-left:20px; color:var(--muted); font-size:14px; }
+    .steps li { margin-bottom:6px; }
+    .steps strong { color:var(--text); }
     .note { color:var(--muted); font-size:14px; margin-top:12px; }
     .disclaimer { margin-top:48px; padding:18px 20px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:12px; font-size:13px; color:var(--muted); }
     .disclaimer strong { color:var(--text); }
@@ -94,20 +97,30 @@
       <a class="btn btn-primary" href="#install">Install in 1 Command</a>
       <a class="btn btn-secondary" href="https://github.com/MrWaip/vpn-deck/releases/latest">GitHub Releases</a>
     </div>
-    <video id="demoVideo" class="demo" width="1280" height="720" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
+    <video id="demoVideo" class="demo" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
       <source id="demoSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4" type="video/mp4">
     </video>
   </section>
 
   <section id="install">
-    <h2>Install in 1 Command</h2>
-    <p>Works on <strong>Steam Deck</strong>, <strong>Steam Machine</strong>, and any <strong>SteamOS</strong> (x86_64 with <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>). Run in Konsole or over SSH:</p>
-    <div class="cmd-box">
+    <h2>How to Install (30 seconds)</h2>
+    <p>Works on <strong>Steam Deck</strong>, <strong>Steam Machine</strong>, and any <strong>SteamOS</strong> (x86_64 with <a href="https://github.com/SteamDeckHomebrew/decky-loader#installation" style="color:#8fd3ff">Decky Loader</a>).</p>
+    <ol class="steps">
+      <li>Press <strong>STEAM</strong> → <strong>Power</strong> → <strong>Switch to Desktop</strong>.</li>
+      <li>Open bottom-left menu → <strong>System</strong> → <strong>Konsole</strong>, paste this command and press <strong>Enter</strong>:</li>
+    </ol>
+    <div class="cmd-box" style="margin-top:10px">
       <code id="cmd">curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash</code>
       <button type="button" class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="copyCmd(this)">Copy</button>
     </div>
+    <ol class="steps" start="3">
+      <li>Enter your Steam Deck password if asked (if not set yet, run <code>passwd</code> first), then click <strong>Return to Gaming Mode</strong>.</li>
+    </ol>
+    <video id="installVideo" class="demo" style="margin-top:18px" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-poster.jpg">
+      <source id="installSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.mp4" type="video/mp4">
+    </video>
     <p class="note">
-      Or install in Gaming Mode via Decky Developer → <strong>Install Plugin from URL</strong>:
+      <strong>No terminal option (in Gaming Mode):</strong> press <code>···</code> → Decky (plug icon) → Settings → General → enable <strong>Developer mode</strong> → Developer → <strong>Install Plugin from URL</strong> →
       <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
     </p>
   </section>
@@ -158,16 +171,24 @@ function fallbackCopy(text, done) {
     document.body.removeChild(ta);
   }
 }
-document.getElementById("demoSource").addEventListener("error", () => {
-  const v = document.getElementById("demoVideo");
-  const img = document.createElement("img");
-  img.src = "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif";
-  img.alt = "VPN Deck demo";
-  img.className = "demo";
-  img.width = 1280;
-  img.height = 720;
-  v.replaceWith(img);
-});
+function attachGifFallback(sourceId, videoId, gifUrl, altText) {
+  const src = document.getElementById(sourceId);
+  if (!src) return;
+  src.addEventListener("error", () => {
+    const v = document.getElementById(videoId);
+    if (!v) return;
+    const img = document.createElement("img");
+    img.src = gifUrl;
+    img.alt = altText;
+    img.className = "demo";
+    if (v.getAttribute("style")) img.setAttribute("style", v.getAttribute("style"));
+    img.width = 1280;
+    img.height = 800;
+    v.replaceWith(img);
+  });
+}
+attachGifFallback("demoSource", "demoVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif", "VPN Deck demo");
+attachGifFallback("installSource", "installVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.gif", "VPN Deck installation guide");
 </script>
 </body>
 </html>

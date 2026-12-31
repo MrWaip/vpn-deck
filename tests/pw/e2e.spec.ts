@@ -232,6 +232,8 @@ test.describe("Landing Pages (EN & RU)", () => {
         await expect(page.locator(".lead")).toContainText("Hysteria2");
         await expect(page.locator(".disclaimer")).toContainText(variant.disclaimerText);
         await expect(page.locator("video#demoVideo")).toHaveAttribute("controls", "");
+        await expect(page.locator("video#installVideo")).toHaveAttribute("controls", "");
+        await expect(page.locator('a[href*="decky.xyz"]')).toHaveCount(0);
       }
 
       // Copy button works and shows feedback.
@@ -239,12 +241,13 @@ test.describe("Landing Pages (EN & RU)", () => {
       await copyBtn.click();
       await expect(copyBtn).toHaveText(variant.copyDone);
 
-      // Verify MP4 load failure gracefully falls back to demo.gif.
-      await page.route("https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4", (route) =>
+      // Verify MP4 load failure gracefully falls back to GIF for both demo and install videos.
+      await page.route("https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/*.mp4", (route) =>
         route.fulfill({ status: 404 }),
       );
       await page.goto(`${harness.docs_url}${variant.path}`);
-      await expect(page.locator("img.demo")).toHaveAttribute("src", /demo\.gif$/);
+      await expect(page.locator("img.demo").first()).toHaveAttribute("src", /demo\.gif$/);
+      await expect(page.locator("img.demo").nth(1)).toHaveAttribute("src", /install-demo\.gif$/);
       expect(consoleErrors).toEqual([]);
     });
   }

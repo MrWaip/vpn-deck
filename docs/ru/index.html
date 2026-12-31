@@ -55,7 +55,7 @@
     .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:700; text-decoration:none; cursor:pointer; border:1px solid var(--border); font-size:15px; }
     .btn-primary { background:var(--accent); color:#05131f; border-color:transparent; }
     .btn-secondary { background:var(--card); color:var(--text); }
-    .demo { width:100%; height:auto; aspect-ratio:16/9; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
+    .demo { width:100%; height:auto; aspect-ratio:16/10; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
     h2 { font-size:26px; margin:48px 0 16px; }
     .cmd-box { background:#090f16; border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .cmd-box code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding-bottom:2px; }
@@ -65,6 +65,9 @@
     .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
     .card h3 { margin:0 0 8px; font-size:18px; }
     .card p { margin:0; color:var(--muted); font-size:14px; }
+    .steps { margin:14px 0 0; padding-left:20px; color:var(--muted); font-size:14px; }
+    .steps li { margin-bottom:6px; }
+    .steps strong { color:var(--text); }
     .note { color:var(--muted); font-size:14px; margin-top:12px; }
     .disclaimer { margin-top:48px; padding:18px 20px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:12px; font-size:13px; color:var(--muted); }
     .disclaimer strong { color:var(--text); }
@@ -94,20 +97,30 @@
       <a class="btn btn-primary" href="#install">Установить в 1 команду</a>
       <a class="btn btn-secondary" href="https://github.com/MrWaip/vpn-deck/releases/latest">Релизы на GitHub</a>
     </div>
-    <video id="demoVideo" class="demo" width="1280" height="720" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
+    <video id="demoVideo" class="demo" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
       <source id="demoSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4" type="video/mp4">
     </video>
   </section>
 
   <section id="install">
-    <h2>Установка в 1 команду</h2>
-    <p>Поддерживаются <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любая <strong>SteamOS</strong> (x86_64 с <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>). Выполните в Konsole или по SSH:</p>
-    <div class="cmd-box">
+    <h2>Как установить (30 секунд)</h2>
+    <p>Поддерживаются <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любая <strong>SteamOS</strong> (x86_64 с <a href="https://github.com/SteamDeckHomebrew/decky-loader#installation" style="color:#8fd3ff">Decky Loader</a>).</p>
+    <ol class="steps">
+      <li>Нажмите кнопку <strong>STEAM</strong> → <strong>Питание</strong> → <strong>Перейти к рабочему столу (Switch to Desktop)</strong>.</li>
+      <li>Откройте меню в левом нижнем углу → <strong>System</strong> → <strong>Konsole</strong>, вставьте команду и нажмите <strong>Enter</strong>:</li>
+    </ol>
+    <div class="cmd-box" style="margin-top:10px">
       <code id="cmd">curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash</code>
       <button type="button" class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="copyCmd(this)">Копировать</button>
     </div>
+    <ol class="steps" start="3">
+      <li>Введите пароль от Steam Deck, если попросит (если пароля ещё нет — выполните сначала <code>passwd</code>), и нажмите <strong>Return to Gaming Mode</strong>.</li>
+    </ol>
+    <video id="installVideo" class="demo" style="margin-top:18px" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-poster.jpg">
+      <source id="installSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.mp4" type="video/mp4">
+    </video>
     <p class="note">
-      Либо прямо в игровом режиме через Decky → Developer → <strong>Install Plugin from URL</strong>:
+      <strong>Без терминала (прямо в игровом режиме):</strong> нажмите <code>···</code> → Decky (вилка) → шестерёнка → General → включите <strong>Developer mode</strong> → Developer → <strong>Install Plugin from URL</strong> →
       <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
     </p>
   </section>
@@ -158,16 +171,24 @@ function fallbackCopy(text, done) {
     document.body.removeChild(ta);
   }
 }
-document.getElementById("demoSource").addEventListener("error", () => {
-  const v = document.getElementById("demoVideo");
-  const img = document.createElement("img");
-  img.src = "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif";
-  img.alt = "Демо VPN Deck";
-  img.className = "demo";
-  img.width = 1280;
-  img.height = 720;
-  v.replaceWith(img);
-});
+function attachGifFallback(sourceId, videoId, gifUrl, altText) {
+  const src = document.getElementById(sourceId);
+  if (!src) return;
+  src.addEventListener("error", () => {
+    const v = document.getElementById(videoId);
+    if (!v) return;
+    const img = document.createElement("img");
+    img.src = gifUrl;
+    img.alt = altText;
+    img.className = "demo";
+    if (v.getAttribute("style")) img.setAttribute("style", v.getAttribute("style"));
+    img.width = 1280;
+    img.height = 800;
+    v.replaceWith(img);
+  });
+}
+attachGifFallback("demoSource", "demoVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif", "Демо VPN Deck");
+attachGifFallback("installSource", "installVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.gif", "Видео-инструкция установки VPN Deck");
 </script>
 </body>
 </html>

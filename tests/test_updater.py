@@ -359,6 +359,24 @@ class UpdaterPluginTest(unittest.TestCase):
         with open(os.path.join(self.plugin_dir, "package.json")) as f:
             self.assertEqual(json.load(f)["version"], "3.1.0")
 
+    def test_install_sh_fails_fast_without_decky_loader(self):
+        import subprocess
+
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        fake_home = os.path.join(self.base, "no-decky-home")
+        os.makedirs(fake_home, exist_ok=True)
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": fake_home}
+        proc = subprocess.run(
+            ["bash", os.path.join(repo_root, "install.sh")],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("github.com/SteamDeckHomebrew/decky-loader", proc.stderr)
+        self.assertNotIn("decky.xyz", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

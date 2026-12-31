@@ -821,23 +821,71 @@ function StatusRows({ status, separator }: { status: ConnectionStatus; separator
   const exit = status.exit
     ? `${countryFlag(status.exit.country)} ${status.exit.ip}`.trim()
     : "checking…";
-  const rows: [string, string][] = [["Exit IP", exit]];
-  if (status.addresses.length > 0) rows.push(["VPN Address", status.addresses[0]]);
-  rows.push(["Speed", `↓ ${formatSpeed(status.rx_bytes_per_sec)} ↑ ${formatSpeed(status.tx_bytes_per_sec)}`]);
-  if (status.kind === "awg") rows.push(["Handshake", formatAgo(status.latest_handshake)]);
+
+  const rows: { label: string; value: ReactNode }[] = [
+    { label: "Exit IP", value: exit },
+  ];
+  if (status.addresses.length > 0) {
+    rows.push({ label: "VPN IP", value: status.addresses[0] });
+  }
+  rows.push({
+    label: "Speed",
+    value: (
+      <span style={{ display: "inline-flex", gap: "8px", alignItems: "baseline", fontSize: "12px" }}>
+        <span>
+          <span style={{ color: COLOR_OK }}>↓</span> {formatSpeed(status.rx_bytes_per_sec)}
+        </span>
+        <span>
+          <span style={{ color: "#60a5fa" }}>↑</span> {formatSpeed(status.tx_bytes_per_sec)}
+        </span>
+      </span>
+    ),
+  });
+  if (status.kind === "awg") {
+    rows.push({ label: "Handshake", value: formatAgo(status.latest_handshake) });
+  }
+
   return (
-    <>
-      {rows.map(([label, value], i) => (
-        <Field
-          key={label}
-          label={label}
-          padding="compact"
-          bottomSeparator={i === rows.length - 1 ? separator : "none"}
+    <div
+      style={{
+        width: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        gap: "4px",
+        padding: "2px 0 10px",
+        borderBottom: separator === "standard" ? "1px solid rgba(255, 255, 255, 0.1)" : undefined,
+      }}
+    >
+      {rows.map((row) => (
+        <div
+          key={row.label}
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "baseline",
+            gap: "8px",
+            fontSize: "12.5px",
+            lineHeight: "1.35",
+          }}
         >
-          {value}
-        </Field>
+          <span style={{ color: "#8b929a", flexShrink: 0, whiteSpace: "nowrap" }}>{row.label}</span>
+          <span
+            style={{
+              color: "#dcdedf",
+              fontVariantNumeric: "tabular-nums",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              textAlign: "right",
+              minWidth: 0,
+            }}
+          >
+            {row.value}
+          </span>
+        </div>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -1323,7 +1371,7 @@ function ServerPickerModal({
                         fontWeight: isCurrent ? "bold" : undefined,
                       }}
                     >
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {isCurrent ? "✓ " : ""}
                         {item.favorite ? "★ " : ""}
                         {item.name}
@@ -1378,10 +1426,18 @@ function SubscriptionServerButton({
   const open = () =>
     showModal(<ServerPickerModal configName={cfg.name} load={load} current={cfg.server} onPick={pick} />);
 
-  let desc = cfg.server ?? "—";
-  if (cfg.server && cfg.server_latency_ms !== null) {
-    desc = `${cfg.server} · ${formatLatencyShort(cfg.server_latency_ms)}`;
-  }
+  const serverName = cfg.server ?? "—";
+  const desc: ReactNode =
+    cfg.server && cfg.server_latency_ms !== null ? (
+      <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 6px" }}>
+        <span>{serverName}</span>
+        <span style={{ color: latencyTier(cfg.server_latency_ms).color, whiteSpace: "nowrap" }}>
+          · {formatLatencyShort(cfg.server_latency_ms)}
+        </span>
+      </span>
+    ) : (
+      serverName
+    );
 
   // A whole-row link like Steam's settings entries, not a big button.
   return (
@@ -1622,7 +1678,7 @@ function Content() {
               <div style={{ fontWeight: "bold" }}>
                 {p.ok ? "✓" : "✗"} {p.name}
               </div>
-              <div style={{ color: "#8b929a" }}>{p.detail}</div>
+              <div style={{ color: "#8b929a", overflowWrap: "anywhere" }}>{p.detail}</div>
             </div>
           </PanelSectionRow>
         ))}

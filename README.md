@@ -33,22 +33,30 @@
 
 ## Install
 
-Requires [Decky Loader](https://decky.xyz/). Pick whichever method is easiest:
+> **Don't have Decky Loader yet?** Install it first from [GitHub](https://github.com/SteamDeckHomebrew/decky-loader#installation) — it lets plugins run inside Steam Gaming Mode.
 
-### Option 1: One-line command (Desktop Mode Konsole / SSH — fastest)
+### Option 1: One command in Desktop Mode (fastest)
+1. Press the **STEAM** button → **Power** → **Switch to Desktop**.
+2. Open the bottom-left menu → **System** → **Konsole** (terminal).
+3. Paste this command and press **Enter**:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
 ```
+4. Enter your Steam Deck password if asked *(if you never set one, run `passwd` first)*.
+5. Double-click **Return to Gaming Mode** on the desktop. Find **VPN Deck** under `···` → **Decky (plug icon)**.
 
-### Option 2: Directly in Gaming Mode (Decky Developer Mode)
-1. Decky Loader → Settings → **General** → enable **Developer mode**.
-2. **Developer** → **Install Plugin from URL** → enter:
+<p align="center">
+  <img src="assets/install-demo.gif" alt="VPN Deck 1-command installation walkthrough on Steam Deck" width="760">
+</p>
+
+### Option 2: No terminal — directly in Gaming Mode
+1. Press the **`···`** button on your Steam Deck → **Decky (plug icon)** → **Settings (gear icon)**.
+2. Open **General** → enable **Developer mode**.
+3. Open **Developer** → **Install Plugin from URL**.
+4. Paste this URL and click **Install**:
 ```
 https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
-
-### Option 3: Desktop shortcut (2 clicks)
-Download **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** in Desktop Mode and double-click it (runs `install.sh` in Konsole).
 
 Once installed, future updates work in **1 click inside the plugin** (or automatically on boot if enabled in Settings).
 

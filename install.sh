@@ -24,7 +24,13 @@ PLUGINS_DIR="$(find_plugins_dir)"
 TARGET_DIR="${PLUGINS_DIR}/vpn-deck"
 
 if [[ ! -d "$PLUGINS_DIR" ]]; then
-    echo "Warning: Decky Loader plugins directory (${PLUGINS_DIR}) not found. Make sure Decky Loader is installed (https://decky.xyz/)."
+    if [[ -z "${VPN_DECK_PLUGINS_DIR:-}" ]]; then
+        echo "Error: Decky Loader does not appear to be installed (${PLUGINS_DIR} not found)." >&2
+        echo "VPN Deck is a Decky Loader plugin. Install Decky Loader first:" >&2
+        echo "  https://github.com/SteamDeckHomebrew/decky-loader#installation" >&2
+        echo "Then re-run this command." >&2
+        exit 1
+    fi
 fi
 
 INSTALL_SUDO=""

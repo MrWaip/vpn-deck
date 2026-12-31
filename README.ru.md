@@ -33,24 +33,32 @@
 
 ## Установка
 
-Нужен установленный [Decky Loader](https://decky.xyz/). Выберите любой удобный способ:
+> **Если ещё нет Decky Loader** (магазин плагинов для Steam Deck): установите его с [GitHub](https://github.com/SteamDeckHomebrew/decky-loader#installation) — он нужен для запуска VPN Deck в игровом режиме.
 
-### Способ 1: Одна команда в Konsole (Desktop Mode / SSH — быстрее всего)
+### Способ 1: Одна команда в режиме рабочего стола (проще и быстрее всего)
+1. Нажмите кнопку **STEAM** → **Питание (Power)** → **Перейти к рабочему столу (Switch to Desktop)**.
+2. Нажмите значок в левом нижнем углу → **System** → **Konsole** (терминал).
+3. Скопируйте, вставьте команду и нажмите **Enter**:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
 ```
+4. Если спросит пароль — введите пароль от Steam Deck *(если пароль ещё не задавался, сначала выполните `passwd`)*.
+5. Нажмите **Return to Gaming Mode** на рабочем столе. Плагин появится в меню `···` → **Decky (вилка)** → **VPN Deck**.
 
-### Способ 2: По ссылке прямо в Gaming Mode (Decky Developer Mode)
-1. Decky Loader → настройки → **General** → включите **Developer mode**.
-2. **Developer** → **Install Plugin from URL** → введите:
+<p align="center">
+  <img src="assets/install-demo.gif" alt="Пошаговая видео-инструкция установки VPN Deck в одну команду на Steam Deck" width="760">
+</p>
+
+### Способ 2: Без терминала — прямо в игровом режиме
+1. Нажмите кнопку **`···`** справа на Steam Deck → значок **вилки (Decky)** → **шестерёнка (Settings)**.
+2. Вкладка **General** → включите **Developer mode**.
+3. Откройте вкладку **Developer** → **Install Plugin from URL**.
+4. Вставьте ссылку и нажмите **Install**:
 ```
 https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
 
-### Способ 3: Ярлык для Desktop Mode (в 2 клика)
-Скачайте **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** в режиме рабочего стола и дважды кликните по нему (запустит `install.sh` в Konsole).
-
-После установки обновлять плагин вручную больше не нужно — кнопка обновления появится прямо внутри VPN Deck (или включите автообновление в Настройках).
+После установки обновлять вручную больше не нужно — кнопка **Update** появится прямо внутри VPN Deck (или включите автообновление в **Settings**).
 
 ## Быстрый старт
 
