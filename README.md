@@ -1,3 +1,7 @@
+> **Disclaimer. The author does not recommend using VPN Deck, any VPN service or any other tool mentioned here, and does not encourage breaking the law.**
+>
+> VPN Deck is a technical tool for managing network configurations. Descriptions, instructions and demos are provided for informational purposes only. You use the plugin at your own risk and are responsible for complying with the laws of your country or region. The author assumes no responsibility for how or why you use the plugin.
+
 <div align="center">
   <a href="https://mrwaip.github.io/vpn-deck/"><img src="docs/media/mark.svg" alt="VPN Deck — Steam Deck VPN plugin" width="88" height="88"></a>
   <h1>VPN Deck</h1>
@@ -47,7 +51,5 @@ Under your subscription, select **Server → Ping servers → Pick fastest**, th
 Yes. VPN Deck stores profiles and settings separately from the plugin.
 
 </details>
-
-<sub>Use the plugin at your own risk and follow local laws.</sub>
 
 [Report a bug](https://github.com/MrWaip/vpn-deck/issues) · [BSD-3-Clause](LICENSE) · AmneziaWG and sing-box retain their own licenses.
