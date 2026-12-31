@@ -49,6 +49,13 @@ build-binaries:
 build-plugin:
     bash infra/build-plugin.sh
 
+# Deploy built plugin directly to Steam Deck / Steam Machine over SSH
+deploy host="deck@192.168.0.34" key="$HOME/.ssh/id_ed25519":
+    pnpm build
+    ssh -i {{ key }} {{ host }} 'mkdir -p /tmp/vpn-deck-stage'
+    rsync -az --delete -e "ssh -i {{ key }}" main.py package.json plugin.json defaults/defaults.txt dist py_modules bin {{ host }}:/tmp/vpn-deck-stage/
+    ssh -i {{ key }} {{ host }} 'sudo rsync -a --delete /tmp/vpn-deck-stage/ /home/deck/homebrew/plugins/vpn-deck/ && sudo chmod +x /home/deck/homebrew/plugins/vpn-deck/bin/* && sudo systemctl restart plugin_loader'
+
 # Release (bump version, build, publish GitHub release)
 release bump="patch":
     pnpm release:{{ bump }}
