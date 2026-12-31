@@ -113,7 +113,7 @@ _SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 
 
 def _unique_name(raw_name: str, fallback_idx: int, used: Set[str]) -> str:
-    base = raw_name.strip() or f"Сервер {fallback_idx}"
+    base = raw_name.strip() or f"Server {fallback_idx}"
     if base not in used:
         used.add(base)
         return base
@@ -272,7 +272,7 @@ def _parse_xray_json(text: str) -> Optional[List[Server]]:
             servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=link))
             break
     if not servers:
-        raise ConfigImportError("В подписке нет серверов VLESS")
+        raise ConfigImportError("No VLESS servers found in subscription")
     return servers
 
 
@@ -281,7 +281,7 @@ def parse_subscription(body: str) -> List[Server]:
     Unsupported schemes are skipped and duplicate server names are disambiguated."""
     text = body.lstrip("\ufeff").strip()
     if not text:
-        raise ConfigImportError("Подписка пустая")
+        raise ConfigImportError("Subscription is empty")
 
     xray_servers = _parse_xray_json(text)
     if xray_servers is not None:
@@ -293,7 +293,7 @@ def parse_subscription(body: str) -> List[Server]:
         try:
             text = base64.b64decode(compact + "=" * (-len(compact) % 4), validate=True).decode("utf-8")
         except (binascii.Error, ValueError, UnicodeDecodeError):
-            raise ConfigImportError("Подписка не в формате v2ray (ожидался список ссылок или base64)")
+            raise ConfigImportError("Unsupported subscription format (expected share links, base64, or Xray JSON)")
         text = text.lstrip("\ufeff").strip()
         xray_decoded = _parse_xray_json(text)
         if xray_decoded is not None:
@@ -307,7 +307,7 @@ def parse_subscription(body: str) -> List[Server]:
             raw_name = unquote(line.split("#", 1)[1]).strip() if "#" in line else ""
             servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=line))
     if not servers:
-        raise ConfigImportError("В подписке нет серверов VLESS")
+        raise ConfigImportError("No VLESS servers found in subscription")
     return servers
 
 
@@ -362,11 +362,11 @@ def fastest_server(servers: Sequence[Server], pings: Dict[str, Optional[int]]) -
 def curl_fetcher(runner: CommandRunner) -> Fetcher:
     def fetch(url: str) -> str:
         if not is_subscription_url(url):
-            raise ConfigImportError("Ссылка на подписку должна начинаться с http:// или https://")
+            raise ConfigImportError("Subscription URL must start with http:// or https://")
         r = runner.run(["curl", "-sSfL", "--max-time", "15", "--max-filesize", str(defaults.MAX_IMPORT_BYTES),
                         "-A", defaults.SUBSCRIPTION_USER_AGENT, "--", url], timeout=20)
         if not r.ok:
-            raise ConfigImportError(f"Не удалось скачать подписку: {r.stderr.strip() or f'curl rc={r.returncode}'}")
+            raise ConfigImportError(f"Failed to download subscription: {r.stderr.strip() or f'curl rc={r.returncode}'}")
         return r.stdout
     return fetch
 
@@ -376,7 +376,7 @@ def refresh(cfg: SubscriptionConfig, fetch: Fetcher) -> SubscriptionConfig:
     servers = parse_subscription(fetch(cfg.url))
     server = find_server(servers, cfg.server)
     if server is None:
-        raise ConfigImportError(f"Сервера «{cfg.server}» больше нет в подписке")
+        raise ConfigImportError(f"Server '{cfg.server}' is no longer in the subscription")
     valid_names = {s.name for s in servers}
     kept_pings = {k: v for k, v in cfg.pings.items() if k in valid_names}
     kept_favs = tuple(f for f in cfg.favorites if f in valid_names)

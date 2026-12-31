@@ -208,7 +208,7 @@ class E2E(unittest.TestCase):
         self.assertEqual(inspected["servers"], ["Amsterdam TCP", "Frankfurt WS"])
         self.assertTrue(run(self.plugin.import_vpn_config("sub", path, None, "Frankfurt WS"))["success"])
         label = {c["name"]: c["label"] for c in run(self.plugin.list_configs_with_status())}["sub"]
-        self.assertEqual(label, "Подписка · Frankfurt WS")
+        self.assertEqual(label, "Subscription · Frankfurt WS")
 
         self.start("sub")
         self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)

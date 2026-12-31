@@ -284,7 +284,7 @@ def probe_vless_servers(
     if not servers:
         return {}
     if not singbox_binary:
-        raise ConfigImportError("Бинарник sing-box не найден")
+        raise ConfigImportError("sing-box binary not found")
 
     all_results: Dict[str, Optional[int]] = {}
     batch_size = defaults.SUBSCRIPTION_PROBE_BATCH

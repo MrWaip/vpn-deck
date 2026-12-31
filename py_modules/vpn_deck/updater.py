@@ -48,18 +48,18 @@ ALLOWED_RELEASE_HOSTS = (
 def _validate_download_url(url: str, releases_api_url: str) -> None:
     stripped = url.strip()
     if not stripped or stripped.startswith("-") or any(ch.isspace() for ch in stripped):
-        raise ValueError("Некорректный URL загрузки обновления")
+        raise ValueError("Invalid update download URL")
     parsed = urlsplit(stripped)
     api_parsed = urlsplit(releases_api_url)
     allowed_schemes = ("https", "http") if api_parsed.scheme == "http" else ("https",)
     if parsed.scheme not in allowed_schemes or not parsed.hostname:
-        raise ValueError("Небезопасный URL загрузки обновления")
+        raise ValueError("Unsafe update download URL")
     if releases_api_url == defaults.UPDATE_RELEASES_API_URL:
         host = parsed.hostname.lower()
         if host not in ALLOWED_RELEASE_HOSTS:
-            raise ValueError(f"Недоверенный хост загрузки обновления: {host}")
+            raise ValueError(f"Untrusted update host: {host}")
         if host == "github.com" and not parsed.path.lower().startswith("/mrwaip/vpn-deck/"):
-            raise ValueError("URL обновления не принадлежит репозиторию MrWaip/vpn-deck")
+            raise ValueError("Update URL does not belong to MrWaip/vpn-deck")
 
 
 def parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
@@ -115,12 +115,12 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
     try:
         zf = zipfile.ZipFile(zip_path, "r")
     except (zipfile.BadZipFile, OSError) as e:
-        raise ValueError(f"Повреждённый ZIP-архив: {e}")
+        raise ValueError(f"Corrupt ZIP archive: {e}")
 
     with zf:
         infos = zf.infolist()
         if not infos:
-            raise ValueError("ZIP-архив пустой")
+            raise ValueError("ZIP archive is empty")
 
         prefix = _common_root_prefix([i.filename for i in infos])
         extracted_rel: set[str] = set()
@@ -131,20 +131,20 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
             if not raw_name or raw_name.startswith("__MACOSX/"):
                 continue
             if raw_name.startswith("/") or "\\" in raw_name:
-                raise ValueError(f"Небезопасный путь в архиве: {raw_name}")
+                raise ValueError(f"Unsafe archive path: {raw_name}")
             if ".." in raw_name.split("/"):
-                raise ValueError(f"Небезопасный путь в архиве: {raw_name}")
+                raise ValueError(f"Unsafe archive path: {raw_name}")
 
             rel = raw_name[len(prefix):] if prefix and raw_name.startswith(prefix) else raw_name
             rel = rel.lstrip("/")
             if not rel:
                 continue
             if ".." in rel.split("/"):
-                raise ValueError(f"Небезопасный путь в архиве: {raw_name}")
+                raise ValueError(f"Unsafe archive path: {raw_name}")
 
             dest = os.path.realpath(os.path.join(real_staging, rel))
             if dest != real_staging and not dest.startswith(real_staging + os.sep):
-                raise ValueError(f"Небезопасный путь в архиве: {raw_name}")
+                raise ValueError(f"Unsafe archive path: {raw_name}")
 
             if info.is_dir() or rel.endswith("/"):
                 os.makedirs(dest, exist_ok=True)
@@ -159,10 +159,10 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
                             break
                         total_written += len(chunk)
                         if total_written > defaults.UPDATE_MAX_UNPACKED_BYTES:
-                            raise ValueError("Распакованный архив превышает допустимый размер")
+                            raise ValueError("Unpacked archive exceeds size limit")
                         dst.write(chunk)
             except (zipfile.BadZipFile, RuntimeError, OSError) as e:
-                raise ValueError(f"Ошибка распаковки архива: {e}")
+                raise ValueError(f"Failed to extract archive: {e}")
             extracted_rel.add(rel)
 
             # Preserve executable bit from zip metadata or for bundled binaries.
@@ -174,7 +174,7 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
 
     missing = [req for req in REQUIRED_FILES if req not in extracted_rel]
     if missing:
-        raise ValueError(f"В архиве отсутствуют обязательные файлы: {', '.join(missing)}")
+        raise ValueError(f"Archive is missing required files: {', '.join(missing)}")
 
     # Verify plugin.json and package.json parse as JSON objects.
     for meta in ("plugin.json", "package.json"):
@@ -184,9 +184,9 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
                 with open(meta_path) as f:
                     obj = json.load(f)
                 if not isinstance(obj, dict):
-                    raise ValueError(f"{meta} должен быть JSON-объектом")
+                    raise ValueError(f"{meta} must be a JSON object")
             except ValueError as e:
-                raise ValueError(f"Некорректный {meta}: {e}")
+                raise ValueError(f"Invalid {meta}: {e}")
 
 
 def replace_plugin_dir(staging_dir: str, target_dir: str) -> None:
@@ -296,7 +296,7 @@ class PluginUpdater:
         if not r.ok:
             return {
                 "success": False,
-                "error": r.stderr.strip() or f"Не удалось проверить обновления (curl rc={r.returncode})",
+                "error": r.stderr.strip() or f"Failed to check for updates (curl rc={r.returncode})",
                 "current_version": current,
                 "latest_version": None,
                 "update_available": False,
@@ -311,7 +311,7 @@ class PluginUpdater:
         except ValueError as e:
             return {
                 "success": False,
-                "error": f"Некорректный ответ GitHub API: {e}",
+                "error": f"Invalid GitHub API response: {e}",
                 "current_version": current,
                 "latest_version": None,
                 "update_available": False,
@@ -323,7 +323,7 @@ class PluginUpdater:
         if not isinstance(release, dict):
             return {
                 "success": False,
-                "error": "Некорректный ответ GitHub API: ожидался JSON-объект",
+                "error": "Invalid GitHub API response: expected JSON object",
                 "current_version": current,
                 "latest_version": None,
                 "update_available": False,
@@ -374,7 +374,7 @@ class PluginUpdater:
         if not self._install_lock.acquire(blocking=False):
             return {
                 "success": False,
-                "error": "Обновление уже выполняется",
+                "error": "Update is already in progress",
                 "version": None,
                 "restarting": False,
             }
@@ -397,7 +397,7 @@ class PluginUpdater:
             if not info["update_available"] or not info["download_url"]:
                 return {
                     "success": False,
-                    "error": "Обновление не требуется — уже установлена последняя версия",
+                    "error": "Already up to date",
                     "version": info["current_version"],
                     "restarting": False,
                 }
@@ -432,7 +432,7 @@ class PluginUpdater:
             if not dl.ok:
                 return {
                     "success": False,
-                    "error": dl.stderr.strip() or f"Не удалось скачать архив (curl rc={dl.returncode})",
+                    "error": dl.stderr.strip() or f"Failed to download archive (curl rc={dl.returncode})",
                     "version": target_version,
                     "restarting": False,
                 }
@@ -446,7 +446,7 @@ class PluginUpdater:
             if target_version and parse_version(detected_version) != parse_version(target_version):
                 return {
                     "success": False,
-                    "error": f"Версия архива ({detected_version}) не совпадает с релизом ({target_version})",
+                    "error": f"Archive version ({detected_version}) does not match release ({target_version})",
                     "version": target_version,
                     "restarting": False,
                 }
@@ -459,14 +459,14 @@ class PluginUpdater:
                 except Exception as e:
                     return {
                         "success": False,
-                        "error": f"Не удалось остановить активный VPN перед обновлением: {e}",
+                        "error": f"Failed to stop active VPN before update: {e}",
                         "version": target_version,
                         "restarting": False,
                     }
                 if isinstance(stop_res, OpResult) and not stop_res.success:
                     return {
                         "success": False,
-                        "error": f"Не удалось остановить активный VPN перед обновлением: {stop_res.error}",
+                        "error": f"Failed to stop active VPN before update: {stop_res.error}",
                         "version": target_version,
                         "restarting": False,
                     }
@@ -475,7 +475,7 @@ class PluginUpdater:
                 replace_plugin_dir(staging_dir, self.plugin_dir)
                 _ensure_bin_executable(self.plugin_dir)
             except Exception as e:
-                return {"success": False, "error": f"Не удалось установить обновление: {e}", "version": target_version, "restarting": False}
+                return {"success": False, "error": f"Failed to install update: {e}", "version": target_version, "restarting": False}
 
             with self._lock:
                 self._cached = None

@@ -68,7 +68,7 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(run(self.plugin.inspect_import(path))["servers"], ["nl", "de"])
         self.assertTrue(run(self.plugin.import_vpn_config("sub", path))["success"])
         row = run(self.plugin.list_configs_with_status())[0]
-        self.assertEqual((row["kind"], row["server"], row["label"]), ("subscription", "nl", "Подписка · nl"))
+        self.assertEqual((row["kind"], row["server"], row["label"]), ("subscription", "nl", "Subscription · nl"))
 
         self.assertEqual(run(self.plugin.get_subscription_servers("sub"))["servers"], ["nl", "de"])
         self.assertTrue(run(self.plugin.set_subscription_server({"name": "sub", "server": "de"}))["success"])
@@ -81,14 +81,14 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(run(self.plugin.inspect_text(link))["label"], "VLESS REALITY")
         self.assertTrue(run(self.plugin.import_text("v", link))["success"])
         self.assertEqual(run(self.plugin.list_configs_with_status())[0]["kind"], "vless")
-        self.assertIn("Вставьте", run(self.plugin.inspect_text("   "))["error"])
+        self.assertIn("Paste", run(self.plugin.inspect_text("   "))["error"])
 
     def test_import_errors_are_plain_messages(self):
         r = run(self.plugin.import_vpn_config("x", self.file("x.txt", "hello")))
         self.assertFalse(r["success"])
         self.assertIn("[Interface]", r["error"])
         self.assertEqual(run(self.plugin.get_errors()), [])  # expected failures aren't "errors"
-        self.assertEqual(run(self.plugin.inspect_import("/nope"))["error"], "Файл не найден")
+        self.assertEqual(run(self.plugin.inspect_import("/nope"))["error"], "File not found")
 
     def test_start_failure_is_recorded(self):
         run(self.plugin.import_vpn_config("home", self.file("home.conf", CONF)))

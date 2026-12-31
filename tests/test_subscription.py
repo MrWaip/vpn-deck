@@ -33,7 +33,7 @@ class ParseTest(unittest.TestCase):
                 self.assertEqual(servers[1].link, DE)
 
     def test_unnamed_servers_get_numbers(self):
-        self.assertEqual(parse_subscription(f"vless://{UUID}@h:1?type=tcp")[0].name, "Сервер 1")
+        self.assertEqual(parse_subscription(f"vless://{UUID}@h:1?type=tcp")[0].name, "Server 1")
 
     def test_comments_bom_and_duplicate_names_disambiguated(self):
         body = (
@@ -41,11 +41,11 @@ class ParseTest(unittest.TestCase):
             "#subscription-userinfo: upload=0\n"
             f"{DE}\n"
             f"{DE.replace('de.example', 'de2.example')}\n"
-            f"vless://{UUID}@a.example:443?type=tcp#Сервер 1\n"
+            f"vless://{UUID}@a.example:443?type=tcp#Server 1\n"
             f"vless://{UUID}@b.example:443?type=tcp\n"
         )
         servers = parse_subscription(body)
-        self.assertEqual([s.name for s in servers], ["Frankfurt", "Frankfurt (2)", "Сервер 1", "Сервер 4"])
+        self.assertEqual([s.name for s in servers], ["Frankfurt", "Frankfurt (2)", "Server 1", "Server 4"])
 
     def test_xray_json_subscription_array_and_object(self):
         import json

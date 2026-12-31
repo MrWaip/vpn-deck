@@ -220,8 +220,8 @@ interface DiagnosticsProbe {
 }
 const diagnoseConnectivity = callable<[], DiagnosticsProbe[]>("diagnose_connectivity");
 
-// Валидация имени конфига: как в awg-quick и config_manager (интерфейс = vd-<name>, макс. 15 символов)
-const CONFIG_NAME_MAX_LEN = 12; // 3 (префикс "vd-") + 12 = 15
+// Config name validation: matches awg-quick and config_manager (interface = vd-<name>, max 15 chars)
+const CONFIG_NAME_MAX_LEN = 12; // 3 ("vd-" prefix) + 12 = 15
 const CONFIG_NAME_REGEX = /^[a-zA-Z0-9_=+.-]+$/;
 
 const STACK = { display: "flex", flexDirection: "column", gap: "12px" } as const;
@@ -238,9 +238,9 @@ type LatencyTier = {
 };
 
 function latencyTier(ms: number): LatencyTier {
-  if (ms < 150) return { color: COLOR_OK, label: "Быстрый", shortLabel: "быстрый" };
-  if (ms < 300) return { color: COLOR_WARNING, label: "Средний", shortLabel: "средний" };
-  return { color: COLOR_ERROR, label: "Медленный", shortLabel: "медленный" };
+  if (ms < 150) return { color: COLOR_OK, label: "Fast", shortLabel: "fast" };
+  if (ms < 300) return { color: COLOR_WARNING, label: "Medium", shortLabel: "medium" };
+  return { color: COLOR_ERROR, label: "Slow", shortLabel: "slow" };
 }
 
 function latencyColor(ms: number | null, tested: boolean): string {
@@ -250,13 +250,13 @@ function latencyColor(ms: number | null, tested: boolean): string {
 }
 
 function formatLatency(ms: number | null, tested: boolean): string {
-  if (!tested) return "Не проверен";
-  if (ms === null) return "Недоступен";
-  return `● ${latencyTier(ms).label} · ${ms} мс`;
+  if (!tested) return "Not tested";
+  if (ms === null) return "Unreachable";
+  return `● ${latencyTier(ms).label} · ${ms} ms`;
 }
 
 function formatLatencyShort(ms: number): string {
-  return `${latencyTier(ms).shortLabel} · ${ms} мс`;
+  return `${latencyTier(ms).shortLabel} · ${ms} ms`;
 }
 
 /**
@@ -268,7 +268,7 @@ function ModalActions({
   onPrimary,
   primaryDisabled,
   onCancel,
-  cancelLabel = "Отмена",
+  cancelLabel = "Cancel",
 }: {
   primary?: string;
   onPrimary?: () => void;
@@ -301,7 +301,7 @@ function formatTimestamp(timestamp: number): string {
 
 function formatSpeed(bytesPerSec: number | null): string {
   if (bytesPerSec === null) return "—";
-  const units = ["Б/с", "КБ/с", "МБ/с", "ГБ/с"];
+  const units = ["B/s", "KB/s", "MB/s", "GB/s"];
   let value = bytesPerSec;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -312,11 +312,11 @@ function formatSpeed(bytesPerSec: number | null): string {
 }
 
 function formatAgo(unixTime: number | null): string {
-  if (unixTime === null) return "ещё не было";
+  if (unixTime === null) return "never";
   const sec = Math.max(0, Math.round(Date.now() / 1000 - unixTime));
-  if (sec < 60) return `${sec} с назад`;
-  if (sec < 3600) return `${Math.floor(sec / 60)} мин назад`;
-  return `${Math.floor(sec / 3600)} ч назад`;
+  if (sec < 60) return `${sec}s ago`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+  return `${Math.floor(sec / 3600)}h ago`;
 }
 
 /** "NL" -> 🇳🇱 */
@@ -353,18 +353,18 @@ type ImportSource = { kind: "text"; text: string } | { kind: "file"; path: strin
 function validateConfigName(name: string): { valid: boolean; error?: string } {
   const trimmed = name.trim();
   if (!trimmed) {
-    return { valid: false, error: "Введите имя конфига" };
+    return { valid: false, error: "Enter a config name" };
   }
   if (trimmed.length > CONFIG_NAME_MAX_LEN) {
     return {
       valid: false,
-      error: `Макс. ${CONFIG_NAME_MAX_LEN} символов (как в имени интерфейса)`,
+      error: `Max ${CONFIG_NAME_MAX_LEN} characters (interface name limit)`,
     };
   }
   if (!CONFIG_NAME_REGEX.test(trimmed)) {
     return {
       valid: false,
-      error: "Только буквы, цифры и символы _ = + . -",
+      error: "Only letters, digits, and _ = + . - are allowed",
     };
   }
   return { valid: true };
@@ -442,7 +442,7 @@ function QrImportModal({
           return;
         }
         if (!started.success) {
-          setError(started.error ?? "Не удалось запустить сервер импорта");
+          setError(started.error ?? "Failed to start import server");
           return;
         }
         seenCountRef.current = started.imported.length;
@@ -456,7 +456,7 @@ function QrImportModal({
             if (current.imported.length > seenCountRef.current) {
               const latest = current.imported[current.imported.length - 1];
               seenCountRef.current = current.imported.length;
-              toaster.toast({ title: "Конфиг получен", body: latest.name });
+              toaster.toast({ title: "Config received", body: latest.name });
               onSuccess();
             }
             if (!current.active) {
@@ -488,17 +488,17 @@ function QrImportModal({
       const res = await vpnStopConfig({ config_name: session.active_config });
       if (!aliveRef.current) return;
       if (!res.success) {
-        toaster.toast({ title: "Ошибка", body: res.error ?? "Не удалось выключить VPN" });
+        toaster.toast({ title: "Error", body: res.error ?? "Failed to turn off VPN" });
         return;
       }
-      toaster.toast({ title: "VPN выключен", body: session.active_config });
+      toaster.toast({ title: "VPN turned off", body: session.active_config });
       const refreshed = await getLanImportStatus();
       if (!aliveRef.current) return;
       setSession(refreshed);
       onSuccess();
     } catch (e) {
       if (aliveRef.current) {
-        toaster.toast({ title: "Ошибка", body: String(e) });
+        toaster.toast({ title: "Error", body: String(e) });
       }
     } finally {
       if (aliveRef.current) setStoppingVpn(false);
@@ -510,7 +510,7 @@ function QrImportModal({
 
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
-      <DialogHeader>Импорт с телефона или ПК</DialogHeader>
+      <DialogHeader>Import from Phone or PC</DialogHeader>
       <DialogBody>
         <div style={STACK}>
           <div
@@ -523,7 +523,7 @@ function QrImportModal({
               color: "#cfe9ff",
             }}
           >
-            Работает только в одной локальной сети Wi-Fi и без включённого VPN.
+            Works only on the same local Wi-Fi network without VPN enabled.
           </div>
 
           {session?.vpn_active && (
@@ -539,10 +539,10 @@ function QrImportModal({
               }}
             >
               <div style={{ ...TEXT, color: COLOR_WARNING }}>
-                ⚠ Сейчас включён VPN («{session.active_config}») — телефон может не открыть ссылку.
+                ⚠ VPN ("{session.active_config}") is currently active — your phone may not reach this link.
               </div>
               <DialogButton onClick={turnOffVpn} disabled={stoppingVpn}>
-                {stoppingVpn ? "Отключение…" : "Выключить VPN"}
+                {stoppingVpn ? "Turning off…" : "Turn off VPN"}
               </DialogButton>
             </div>
           )}
@@ -550,20 +550,20 @@ function QrImportModal({
           {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
           {!error && expired && (
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-              <div style={HINT}>Время сессии импорта истекло (5 мин бездействия).</div>
+              <div style={HINT}>Import session timed out (5 min idle).</div>
               <DialogButtonPrimary onClick={() => setRestartNonce((n) => n + 1)}>
-                Запустить снова
+                Start again
               </DialogButtonPrimary>
             </div>
           )}
-          {!error && !expired && !hasUrl && <div style={HINT}>Запуск локальной страницы…</div>}
+          {!error && !expired && !hasUrl && <div style={HINT}>Starting local page…</div>}
 
           {hasUrl && session?.url && (
             <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
               <QrCodeSvg value={session.url} size={172} />
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 }}>
                 <div style={TEXT}>
-                  1. Отсканируйте QR-код с телефона или откройте ссылку на ПК:
+                  1. Scan the QR code with your phone or open the link on your PC:
                 </div>
                 <div
                   style={{
@@ -579,7 +579,7 @@ function QrImportModal({
                   {session.url}
                 </div>
                 <div style={HINT}>
-                  2. Вставьте ссылку vless://, подписку, vpn:// или выберите файл — конфиг появится сам.
+                  2. Paste vless://, subscription URL, vpn://, or pick a file — the config appears automatically.
                 </div>
               </div>
             </div>
@@ -599,7 +599,7 @@ function QrImportModal({
             >
               {importedItems.map((item) => (
                 <div key={`${item.name}-${item.at}`} style={{ ...TEXT, color: "#bbf7d0" }}>
-                  ✓ Получен конфиг: <strong>{item.name}</strong>
+                  ✓ Config received: <strong>{item.name}</strong>
                   {item.label ? ` (${item.label})` : ""}
                 </div>
               ))}
@@ -607,7 +607,7 @@ function QrImportModal({
           )}
         </div>
       </DialogBody>
-      <ModalActions onCancel={closeModal} cancelLabel="Готово" />
+      <ModalActions onCancel={closeModal} cancelLabel="Done" />
     </ModalRoot>
   );
 }
@@ -686,7 +686,7 @@ function ImportConfigModal({
     if (!source) return;
     const validation = validateConfigName(name);
     if (!validation.valid) {
-      toaster.toast({ title: "Ошибка", body: validation.error ?? "Неверное имя конфига" });
+      toaster.toast({ title: "Error", body: validation.error ?? "Invalid config name" });
       return;
     }
     const trimmedName = name.trim();
@@ -698,33 +698,33 @@ function ImportConfigModal({
           ? await importText(trimmedName, source.text, mtu, server)
           : await importVpnConfig(trimmedName, source.path, mtu, server);
       if (!result.success) {
-        toaster.toast({ title: "Ошибка импорта", body: result.error ?? "Неизвестная ошибка" });
+        toaster.toast({ title: "Import error", body: result.error ?? "Unknown error" });
         return;
       }
-      toaster.toast({ title: "Конфиг импортирован", body: trimmedName });
+      toaster.toast({ title: "Config imported", body: trimmedName });
       for (const warning of result.warnings ?? []) {
-        toaster.toast({ title: "Внимание", body: warning });
+        toaster.toast({ title: "Warning", body: warning });
       }
       onSuccess();
       closeModal?.();
     } catch (e) {
-      toaster.toast({ title: "Ошибка", body: String(e) });
+      toaster.toast({ title: "Error", body: String(e) });
     } finally {
       setLoading(false);
     }
   };
 
-  const sourceName = source?.kind === "file" ? source.path.split("/").pop() : "Ссылка";
+  const sourceName = source?.kind === "file" ? source.path.split("/").pop() : "Link";
   const canImport = !loading && !checking && !!inspection?.success;
 
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
-      <DialogHeader>Импорт конфига</DialogHeader>
+      <DialogHeader>Import Config</DialogHeader>
       <DialogBody>
         <div style={STACK}>
           <TextField
-            label="Ссылка или URL подписки"
-            description="vpn://, vless://, https://… подписки или JSON sing-box"
+            label="Share link or subscription URL"
+            description="vpn://, vless://, https://… subscription, or sing-box JSON"
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -734,11 +734,11 @@ function ImportConfigModal({
           />
           <div>
             <DialogButton onClick={handlePickFile} disabled={loading}>
-              {source?.kind === "file" ? "Выбрать другой файл" : "…или выбрать файл"}
+              {source?.kind === "file" ? "Choose another file" : "…or choose a file"}
             </DialogButton>
-            <div style={HINT}>.conf, .txt со ссылкой, .json — например из «Загрузок»</div>
+            <div style={HINT}>.conf, .txt with link, or .json — e.g. from Downloads</div>
           </div>
-          {checking && <div style={HINT}>Проверка…</div>}
+          {checking && <div style={HINT}>Checking…</div>}
           {inspection && !inspection.success && (
             <div style={{ ...TEXT, color: COLOR_ERROR }}>
               {sourceName}: {inspection.error}
@@ -750,18 +750,18 @@ function ImportConfigModal({
                 {sourceName} — {inspection.label}
               </div>
               <TextField
-                label="Имя конфига"
+                label="Config name"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
                   setNameTouched(true);
                 }}
-                description="до 12 символов: a-z, 0-9, _ = + . -"
+                description="up to 12 characters: a-z, 0-9, _ = + . -"
               />
               {(inspection.servers?.length ?? 0) > 0 && (
                 <ButtonItem
                   layout="below"
-                  description="Потом можно сменить в списке конфигов"
+                  description="Can be changed later in the config list"
                   onClick={() =>
                     showModal(
                       <ServerPickerModal
@@ -775,16 +775,16 @@ function ImportConfigModal({
                     )
                   }
                 >
-                  Сервер: {server ?? "—"}
+                  Server: {server ?? "—"}
                 </ButtonItem>
               )}
               {inspection.mtu_warning && (
                 <ToggleField
-                  label={`Установить MTU ${RECOMMENDED_AWG_MTU}`}
+                  label={`Set MTU ${RECOMMENDED_AWG_MTU}`}
                   description={
                     inspection.mtu
-                      ? `Сейчас MTU ${inspection.mtu}, для AWG это часто слишком много`
-                      : "MTU не задан (будет ~1420), для AWG это часто слишком много"
+                      ? `Current MTU is ${inspection.mtu}, which is often too high for AWG`
+                      : "MTU is not set (defaults to ~1420), often too high for AWG"
                   }
                   checked={fixMtu}
                   onChange={setFixMtu}
@@ -801,7 +801,7 @@ function ImportConfigModal({
         </div>
       </DialogBody>
       <ModalActions
-        primary={loading ? "Импорт…" : "Импортировать"}
+        primary={loading ? "Importing…" : "Import"}
         onPrimary={handleImport}
         primaryDisabled={!canImport}
         onCancel={closeModal}
@@ -819,10 +819,10 @@ type Separator = "none" | "standard";
 function StatusRows({ status, separator }: { status: ConnectionStatus; separator: Separator }) {
   const exit = status.exit
     ? `${countryFlag(status.exit.country)} ${status.exit.ip}`.trim()
-    : "проверяется…";
-  const rows: [string, string][] = [["Выход в интернет", exit]];
-  if (status.addresses.length > 0) rows.push(["Адрес в VPN", status.addresses[0]]);
-  rows.push(["Скорость", `↓ ${formatSpeed(status.rx_bytes_per_sec)} ↑ ${formatSpeed(status.tx_bytes_per_sec)}`]);
+    : "checking…";
+  const rows: [string, string][] = [["Exit IP", exit]];
+  if (status.addresses.length > 0) rows.push(["VPN Address", status.addresses[0]]);
+  rows.push(["Speed", `↓ ${formatSpeed(status.rx_bytes_per_sec)} ↑ ${formatSpeed(status.tx_bytes_per_sec)}`]);
   if (status.kind === "awg") rows.push(["Handshake", formatAgo(status.latest_handshake)]);
   return (
     <>
@@ -869,7 +869,7 @@ function SettingsTab() {
   const update = async <K extends keyof PluginSettings>(key: K, value: PluginSettings[K]) => {
     const res = await setSetting(key, value);
     if (!res.success) {
-      toaster.toast({ title: "Ошибка", body: res.error ?? "Не удалось сохранить" });
+      toaster.toast({ title: "Error", body: res.error ?? "Failed to save" });
       return;
     }
     setSettings((prev) => (prev ? { ...prev, [key]: value } : prev));
@@ -879,9 +879,9 @@ function SettingsTab() {
     setRepairing(true);
     try {
       const res = await repairSymlinks();
-      toaster.toast({ title: "Симлинки", body: `Восстановлено ${res.repaired} из ${res.total}` });
+      toaster.toast({ title: "Symlinks", body: `Repaired ${res.repaired} of ${res.total}` });
     } catch (e) {
-      toaster.toast({ title: "Ошибка восстановления", body: String(e) });
+      toaster.toast({ title: "Repair error", body: String(e) });
     } finally {
       setRepairing(false);
     }
@@ -894,14 +894,14 @@ function SettingsTab() {
       if (!aliveRef.current) return;
       setUpdateInfo(res);
       if (!res.success) {
-        toaster.toast({ title: "Ошибка проверки", body: res.error ?? "Не удалось проверить обновления" });
+        toaster.toast({ title: "Update check failed", body: res.error ?? "Could not check for updates" });
       } else if (res.update_available && res.latest_version) {
-        toaster.toast({ title: "Доступно обновление", body: `v${res.latest_version}` });
+        toaster.toast({ title: "Update available", body: `v${res.latest_version}` });
       } else {
-        toaster.toast({ title: "VPN Deck актуален", body: `Версия v${res.current_version}` });
+        toaster.toast({ title: "VPN Deck is up to date", body: `Version v${res.current_version}` });
       }
     } catch (e) {
-      if (aliveRef.current) toaster.toast({ title: "Ошибка", body: String(e) });
+      if (aliveRef.current) toaster.toast({ title: "Error", body: String(e) });
     } finally {
       if (aliveRef.current) setCheckingUpdate(false);
     }
@@ -913,79 +913,79 @@ function SettingsTab() {
       const res = await installUpdate();
       if (!aliveRef.current) return;
       if (!res.success) {
-        toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
+        toaster.toast({ title: "Update error", body: res.error ?? "Failed to update" });
         return;
       }
-      toaster.toast({ title: "Обновлено", body: `v${res.version ?? ""} — Decky перезапускается…` });
+      toaster.toast({ title: "Updated", body: `v${res.version ?? ""} — Decky is restarting…` });
     } catch (e) {
-      if (aliveRef.current) toaster.toast({ title: "Ошибка обновления", body: String(e) });
+      if (aliveRef.current) toaster.toast({ title: "Update error", body: String(e) });
     } finally {
       if (aliveRef.current) setUpdating(false);
     }
   };
 
   if (!settings) return null;
-  let versionDesc = "Проверка версии…";
+  let versionDesc = "Checking version…";
   if (updateInfo) {
     if (!updateInfo.success) {
-      versionDesc = `v${updateInfo.current_version} · не удалось проверить обновления`;
+      versionDesc = `v${updateInfo.current_version} · update check failed`;
     } else if (updateInfo.update_available && updateInfo.latest_version) {
-      versionDesc = `Текущая: v${updateInfo.current_version} → доступна v${updateInfo.latest_version}`;
+      versionDesc = `Current: v${updateInfo.current_version} → available v${updateInfo.latest_version}`;
     } else {
-      const checkedSuffix = updateInfo.checked_at ? ` · проверено ${formatAgo(updateInfo.checked_at)}` : "";
-      versionDesc = `Установлена v${updateInfo.current_version} (актуальная)${checkedSuffix}`;
+      const checkedSuffix = updateInfo.checked_at ? ` · checked ${formatAgo(updateInfo.checked_at)}` : "";
+      versionDesc = `Installed v${updateInfo.current_version} (up to date)${checkedSuffix}`;
     }
   }
 
   return (
     <>
       <ToggleField
-        label="Подключать после перезагрузки"
-        description="Включить конфиг, который был включён до выключения Deck"
+        label="Reconnect after reboot"
+        description="Automatically enable the VPN config that was active before shutdown"
         checked={settings.restore_on_boot}
         onChange={(v) => update("restore_on_boot", v)}
       />
       <ToggleField
-        label="Автообновление при запуске"
-        description="Автоматически устанавливать новые релизы VPN Deck при старте системы"
+        label="Auto-update on startup"
+        description="Automatically install new VPN Deck releases on startup"
         checked={settings.auto_update}
         onChange={(v) => update("auto_update", v)}
       />
       <ToggleField
-        label="VLESS: только IPv4"
-        description={`DNS ${settings.vless_dns_server} через прокси. Выключите, если сервер умеет IPv6`}
+        label="VLESS: IPv4 only"
+        description={`DNS ${settings.vless_dns_server} via proxy. Turn off if your server supports IPv6`}
         checked={settings.vless_ipv4_only}
         onChange={(v) => update("vless_ipv4_only", v)}
       />
       {updateInfo?.update_available && updateInfo.latest_version ? (
         <ButtonItem
           layout="inline"
-          label={`Обновить до v${updateInfo.latest_version}`}
+          label={`Update to v${updateInfo.latest_version}`}
           description={versionDesc}
           disabled={updating}
           onClick={handleInstallUpdate}
         >
-          {updating ? "Обновление…" : "Обновить"}
+          {updating ? "Updating…" : "Update"}
         </ButtonItem>
       ) : (
         <ButtonItem
           layout="inline"
-          label="Обновления плагина"
+          label="Plugin updates"
           description={versionDesc}
           disabled={checkingUpdate}
           onClick={handleCheckUpdate}
         >
-          {checkingUpdate ? "Проверка…" : "Проверить"}
+          {checkingUpdate ? "Checking…" : "Check"}
         </ButtonItem>
       )}
       <ButtonItem
         layout="inline"
-        label="Восстановить симлинки AWG"
-        description="Если после обновления SteamOS конфиги AWG перестали включаться"
+        label="Repair AWG symlinks"
+        description="Use if AWG configs stop starting after a SteamOS update"
         disabled={repairing}
         onClick={repair}
       >
-        {repairing ? "Восстановление…" : "Восстановить"}
+        {repairing ? "Repairing…" : "Repair"}
       </ButtonItem>
     </>
   );
@@ -1011,15 +1011,15 @@ function ErrorsTab() {
   const clear = async () => {
     await clearErrors();
     setErrors([]);
-    toaster.toast({ title: "История ошибок очищена", body: "" });
+    toaster.toast({ title: "Error history cleared", body: "" });
   };
 
   if (errors === null) return null;
-  if (errors.length === 0) return <div style={{ ...TEXT, color: "#8b929a" }}>Ошибок нет</div>;
+  if (errors.length === 0) return <div style={{ ...TEXT, color: "#8b929a" }}>No errors</div>;
   return (
     <>
-      <ButtonItem layout="inline" label={`Ошибок: ${errors.length}`} onClick={clear}>
-        Очистить
+      <ButtonItem layout="inline" label={`Errors: ${errors.length}`} onClick={clear}>
+        Clear
       </ButtonItem>
       {errors
         .slice()
@@ -1060,7 +1060,7 @@ function InfoModal({ title, children, closeModal }: { title: string; children: R
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
       <DialogHeader>{title}</DialogHeader>
       <DialogBody>{children}</DialogBody>
-      <ModalActions onCancel={closeModal} cancelLabel="Закрыть" />
+      <ModalActions onCancel={closeModal} cancelLabel="Close" />
     </ModalRoot>
   );
 }
@@ -1100,14 +1100,14 @@ function DeleteConfigModal({
       setLoading(true);
       const result = await deleteVpnConfig({ name: configName });
       if (result.success) {
-        toaster.toast({ title: "Конфиг удалён", body: configName });
+        toaster.toast({ title: "Config deleted", body: configName });
         onSuccess();
         closeModal?.();
       } else {
-        toaster.toast({ title: "Ошибка удаления", body: result.error ?? "Неизвестная ошибка" });
+        toaster.toast({ title: "Delete error", body: result.error ?? "Unknown error" });
       }
     } catch (e) {
-      toaster.toast({ title: "Ошибка", body: String(e) });
+      toaster.toast({ title: "Error", body: String(e) });
     } finally {
       setLoading(false);
     }
@@ -1115,21 +1115,21 @@ function DeleteConfigModal({
 
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
-      <DialogHeader>Удалить конфиг</DialogHeader>
+      <DialogHeader>Delete Config</DialogHeader>
       <DialogBody>
         <div style={STACK}>
           <DropdownItem
-            label="Конфиг"
+            label="Config"
             rgOptions={configs.map((c) => ({ data: c.name, label: `${c.name} (${c.label})` }))}
             selectedOption={configName}
             onChange={(opt) => setConfigName(opt.data)}
             bottomSeparator="none"
           />
-          {active && <div style={TEXT}>Этот конфиг сейчас включён, VPN отключится.</div>}
+          {active && <div style={TEXT}>This config is currently active; VPN will disconnect.</div>}
         </div>
       </DialogBody>
       <ModalActions
-        primary={loading ? "Удаление…" : "Удалить"}
+        primary={loading ? "Deleting…" : "Delete"}
         onPrimary={handleDelete}
         primaryDisabled={loading || !configName}
         onCancel={closeModal}
@@ -1161,7 +1161,7 @@ function ServerPickerModal({
   const applyResponse = (res: SubscriptionServersResponse) => {
     if (!aliveRef.current) return;
     if (!res.success) {
-      setError(res.error ?? "Не удалось загрузить серверы");
+      setError(res.error ?? "Failed to load servers");
       return;
     }
     setError(null);
@@ -1208,8 +1208,8 @@ function ServerPickerModal({
           if (item.latency_ms !== null) okCount++;
         }
         toaster.toast({
-          title: "Пинг завершён",
-          body: res.fastest ? `Доступно ${okCount}/${res.items.length}, быстрейший: ${res.fastest}` : `Доступно ${okCount}/${res.items.length}`,
+          title: "Ping complete",
+          body: res.fastest ? `${okCount}/${res.items.length} reachable, fastest: ${res.fastest}` : `${okCount}/${res.items.length} reachable`,
         });
       }
     } catch (e) {
@@ -1256,11 +1256,11 @@ function ServerPickerModal({
   }
 
   const controlsDisabled = busy || pinging;
-  const sortLabel = data?.sort_by === "original" ? "По порядку" : "По скорости";
+  const sortLabel = data?.sort_by === "original" ? "Original order" : "By speed";
 
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
-      <DialogHeader>Сервер подписки</DialogHeader>
+      <DialogHeader>Subscription Server</DialogHeader>
       <DialogBody>
         <div style={STACK}>
           {configName && (
@@ -1270,7 +1270,7 @@ function ServerPickerModal({
                 disabled={controlsDisabled}
                 onClick={handlePing}
               >
-                {pinging ? "Пингую…" : "Пропинговать"}
+                {pinging ? "Pinging…" : "Ping servers"}
               </DialogButtonPrimary>
               {data?.fastest && (
                 <DialogButton
@@ -1278,7 +1278,7 @@ function ServerPickerModal({
                   disabled={controlsDisabled}
                   onClick={() => pick(data.fastest!)}
                 >
-                  ⚡ Выбрать быстрый
+                  ⚡ Pick fastest
                 </DialogButton>
               )}
               <DialogButton
@@ -1294,12 +1294,12 @@ function ServerPickerModal({
           {configName && data && (
             <div style={HINT}>
               {data.checked_at
-                ? `Проверено ${formatAgo(data.checked_at)} · быстрые серверы сверху (меньше мс — быстрее)`
-                : "Нажмите «Пропинговать», чтобы найти самый быстрый сервер (меньше мс — быстрее)"}
+                ? `Checked ${formatAgo(data.checked_at)} · fastest servers on top (lower ms = faster)`
+                : "Click \"Ping servers\" to find the fastest node (lower ms = faster)"}
             </div>
           )}
 
-          {data === null && !error && <div style={TEXT}>Загрузка списка серверов…</div>}
+          {data === null && !error && <div style={TEXT}>Loading server list…</div>}
           {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
           {data && (
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -1352,7 +1352,7 @@ function ServerPickerModal({
           )}
         </div>
       </DialogBody>
-      <ModalActions onCancel={closeModal} cancelLabel="Закрыть" />
+      <ModalActions onCancel={closeModal} cancelLabel="Close" />
     </ModalRoot>
   );
 }
@@ -1370,7 +1370,7 @@ function SubscriptionServerButton({
   const load = async () => getSubscriptionServers({ name: cfg.name, refresh: false });
   const pick = async (server: string) => {
     const res = await setSubscriptionServer(cfg.name, server);
-    toaster.toast(res.success ? { title: "Сервер сменён", body: server } : { title: "Ошибка", body: res.error ?? "" });
+    toaster.toast(res.success ? { title: "Server changed", body: server } : { title: "Error", body: res.error ?? "" });
     onChanged();
     return res.success;
   };
@@ -1385,7 +1385,7 @@ function SubscriptionServerButton({
   // A whole-row link like Steam's settings entries, not a big button.
   return (
     <Field
-      label="Сервер"
+      label="Server"
       description={desc}
       bottomSeparator={separator}
       focusable
@@ -1436,19 +1436,19 @@ function Content() {
 
         if (!result.success) {
           toaster.toast({
-            title: "Ошибка",
-            body: result.error ?? "Неизвестная ошибка",
+            title: "Error",
+            body: result.error ?? "Unknown error",
           });
           await loadErrors();
         } else {
           toaster.toast({
-            title: enabled ? "VPN включён" : "VPN выключен",
+            title: enabled ? "VPN connected" : "VPN disconnected",
             body: configName,
           });
         }
       } catch (error) {
         toaster.toast({
-          title: "Ошибка",
+          title: "Error",
           body: String(error),
         });
         await loadErrors();
@@ -1467,11 +1467,11 @@ function Content() {
       setProbes(res);
       const ok = res.filter((p) => p.ok).length;
       toaster.toast({
-        title: "Проверка связи",
-        body: `${ok}/${res.length} доступно`,
+        title: "Connectivity check",
+        body: `${ok}/${res.length} reachable`,
       });
     } catch (e) {
-      toaster.toast({ title: "Ошибка диагностики", body: String(e) });
+      toaster.toast({ title: "Diagnostics error", body: String(e) });
     } finally {
       setProbesLoading(false);
     }
@@ -1483,12 +1483,12 @@ function Content() {
     try {
       const res = await installUpdate();
       if (!res.success) {
-        toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
+        toaster.toast({ title: "Update error", body: res.error ?? "Failed to update" });
         return;
       }
-      toaster.toast({ title: "Обновлено", body: `v${res.version ?? ""} — Decky перезапускается…` });
+      toaster.toast({ title: "Updated", body: `v${res.version ?? ""} — Decky is restarting…` });
     } catch (e) {
-      toaster.toast({ title: "Ошибка обновления", body: String(e) });
+      toaster.toast({ title: "Update error", body: String(e) });
     } finally {
       setUpdating(false);
     }
@@ -1517,25 +1517,25 @@ function Content() {
   return (
     <>
       {updateInfo?.update_available && updateInfo.latest_version && (
-        <PanelSection title="Обновление">
+        <PanelSection title="Update">
           <PanelSectionRow>
             <ButtonItem
               layout="below"
-              description={`Текущая v${updateInfo.current_version} → новая v${updateInfo.latest_version}`}
+              description={`Current v${updateInfo.current_version} → new v${updateInfo.latest_version}`}
               disabled={updating}
               onClick={handleQuickUpdate}
             >
-              {updating ? "Обновление…" : `Обновить до v${updateInfo.latest_version}`}
+              {updating ? "Updating…" : `Update to v${updateInfo.latest_version}`}
             </ButtonItem>
           </PanelSectionRow>
         </PanelSection>
       )}
 
-      <PanelSection title="VPN Конфиги">
+      <PanelSection title="VPN Configs">
         {configs.length === 0 && (
           <PanelSectionRow>
             <div style={{ color: "#888", fontSize: "14px" }}>
-              Нет импортированных конфигов
+              No imported configs
             </div>
           </PanelSectionRow>
         )}
@@ -1546,7 +1546,7 @@ function Content() {
             <PanelSectionRow key={cfg.interface}>
               <ToggleField
                 label={cfg.name}
-                description={isSub ? "Подписка" : cfg.label}
+                description={isSub ? "Subscription" : cfg.label}
                 checked={cfg.active}
                 disabled={!!loadingMap[cfg.name]}
                 onChange={(val) => handleToggle(cfg.name, val)}
@@ -1569,7 +1569,7 @@ function Content() {
             onClick={() => showModal(<QrImportModal onSuccess={refreshConfigs} />)}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <FaQrcode /> Импорт по QR
+              <FaQrcode /> Import via QR
             </span>
           </ButtonItem>
         </PanelSectionRow>
@@ -1582,7 +1582,7 @@ function Content() {
               )
             }
           >
-            Вручную / из файла
+            Manual / From File
           </ButtonItem>
         </PanelSectionRow>
         {configs.length > 0 && (
@@ -1591,20 +1591,20 @@ function Content() {
               layout="below"
               onClick={() => showModal(<DeleteConfigModal configs={configs} onSuccess={refreshConfigs} />)}
             >
-              Удалить конфиг…
+              Delete Config…
             </ButtonItem>
           </PanelSectionRow>
         )}
       </PanelSection>
 
-      <PanelSection title="Диагностика">
+      <PanelSection title="Diagnostics">
         <PanelSectionRow>
           <ButtonItem
             layout="below"
             disabled={probesLoading}
             onClick={handleDiagnose}
           >
-            {probesLoading ? "Проверка…" : "Проверить связь"}
+            {probesLoading ? "Checking…" : "Check Connectivity"}
           </ButtonItem>
         </PanelSectionRow>
         {probes && probes.map((p, i) => (
@@ -1630,10 +1630,10 @@ function Content() {
       <PanelSection>
         <PanelSectionRow>
           <LinkRow
-            label="Настройки"
+            label="Settings"
             onOpen={() =>
               showModal(
-                <InfoModal title="Настройки">
+                <InfoModal title="Settings">
                   <SettingsTab />
                 </InfoModal>,
               )
@@ -1642,11 +1642,11 @@ function Content() {
         </PanelSectionRow>
         <PanelSectionRow>
           <LinkRow
-            label="Ошибки"
-            description={errorCount > 0 ? `Ошибок: ${errorCount}` : "Нет"}
+            label="Errors"
+            description={errorCount > 0 ? `Errors: ${errorCount}` : "None"}
             onOpen={() =>
               showModal(
-                <InfoModal title="Ошибки">
+                <InfoModal title="Errors">
                   <ErrorsTab />
                 </InfoModal>,
               )

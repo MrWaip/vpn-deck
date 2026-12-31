@@ -250,7 +250,7 @@ class UpdaterPluginTest(unittest.TestCase):
         try:
             res = self.plugin.updater.install()
             self.assertFalse(res["success"])
-            self.assertIn("уже выполняется", res["error"])
+            self.assertIn("already in progress", res["error"])
         finally:
             self.plugin.updater._install_lock.release()
 
@@ -258,7 +258,7 @@ class UpdaterPluginTest(unittest.TestCase):
         self.zip_fixture = make_plugin_zip(os.path.join(self.base, "wrong-ver.zip"), version="3.9.9")
         res = run(self.plugin.install_update())
         self.assertFalse(res["success"])
-        self.assertIn("не совпадает", res["error"])
+        self.assertIn("does not match", res["error"])
         self.assertEqual(self.restarted, [])
         with open(os.path.join(self.plugin_dir, "package.json")) as f:
             self.assertEqual(json.load(f)["version"], "3.1.0")

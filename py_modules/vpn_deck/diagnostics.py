@@ -13,7 +13,7 @@ from .status import parse_trace
 # Lightweight endpoints that return tiny responses quickly without downloading
 # multi-MB HTML pages. Works reliably across both AWG and VLESS (no raw ICMP).
 DEFAULT_TARGETS: List[Dict[str, Any]] = [
-    {"name": "Сеть (Cloudflare 204)", "kind": "http", "url": defaults.SUBSCRIPTION_PROBE_URL},
+    {"name": "Network (Cloudflare 204)", "kind": "http", "url": defaults.SUBSCRIPTION_PROBE_URL},
     {"name": "Cloudflare", "kind": "trace", "url": defaults.EXIT_IP_URL},
     {"name": "Steam", "kind": "http", "url": "https://api.steampowered.com/ISteamWebAPIUtil/GetServerInfo/v1/"},
     {"name": "YouTube", "kind": "http", "url": "https://www.youtube.com/generate_204"},
@@ -26,8 +26,8 @@ def _format_ms(latency_ms: Optional[float]) -> str:
     if latency_ms is None:
         return ""
     if latency_ms < 1000:
-        return f"{round(latency_ms)} мс"
-    return f"{latency_ms / 1000:.2f} с"
+        return f"{round(latency_ms)} ms"
+    return f"{latency_ms / 1000:.2f} s"
 
 
 class Diagnostics:
@@ -71,16 +71,16 @@ class Diagnostics:
     def _ping(self, name: str, host: str) -> Dict[str, Any]:
         r = self.runner.run(["ping", "-c", "3", "-W", "2", "-n", "--", host], timeout=12)
         if r.returncode == RC_TIMEOUT:
-            return {"name": name, "kind": "ping", "target": host, "ok": False, "detail": "таймаут", "latency_ms": None}
+            return {"name": name, "kind": "ping", "target": host, "ok": False, "detail": "timeout", "latency_ms": None}
         if r.returncode == RC_NOT_FOUND:
-            return {"name": name, "kind": "ping", "target": host, "ok": False, "detail": "ping не найден", "latency_ms": None}
+            return {"name": name, "kind": "ping", "target": host, "ok": False, "detail": "ping not found", "latency_ms": None}
         ok = r.returncode == 0
         avg_ms: Optional[float] = None
         if ok:
             m = re.search(r"min/avg/max/\S+\s*=\s*[\d.]+/([\d.]+)/", r.stdout)
             if m:
                 avg_ms = float(m.group(1))
-        detail = _format_ms(avg_ms) if avg_ms is not None else (r.stderr.strip() or "нет ответа")
+        detail = _format_ms(avg_ms) if avg_ms is not None else (r.stderr.strip() or "no response")
         return {"name": name, "kind": "ping", "target": host, "ok": ok, "detail": detail, "latency_ms": avg_ms}
 
     def _trace(self, name: str, url: str) -> Dict[str, Any]:
@@ -90,9 +90,9 @@ class Diagnostics:
             timeout=10,
         )
         if r.returncode == RC_TIMEOUT:
-            return {"name": name, "kind": "trace", "target": url, "ok": False, "detail": "таймаут", "latency_ms": None}
+            return {"name": name, "kind": "trace", "target": url, "ok": False, "detail": "timeout", "latency_ms": None}
         if r.returncode == RC_NOT_FOUND:
-            return {"name": name, "kind": "trace", "target": url, "ok": False, "detail": "curl не найден", "latency_ms": None}
+            return {"name": name, "kind": "trace", "target": url, "ok": False, "detail": "curl not found", "latency_ms": None}
         body, _, total = r.stdout.rpartition("\n")
         info = parse_trace(body, 0) if r.returncode == 0 else None
         if info is None:
@@ -102,14 +102,14 @@ class Diagnostics:
                 "kind": "trace",
                 "target": url,
                 "ok": False,
-                "detail": err[-1] if err else "нет ответа",
+                "detail": err[-1] if err else "no response",
                 "latency_ms": None,
             }
         try:
             latency: Optional[float] = round(float(total) * 1000, 1)
         except ValueError:
             latency = None
-        where = f"выход: {info.country}" if info.country else "выход: ?"
+        where = f"exit: {info.country}" if info.country else "exit: ?"
         ms_str = _format_ms(latency)
         detail = f"{where}, {ms_str}" if ms_str else where
         return {"name": name, "kind": "trace", "target": url, "ok": True, "detail": detail, "latency_ms": latency}
@@ -139,9 +139,9 @@ class Diagnostics:
             timeout=10,
         )
         if r.returncode == RC_TIMEOUT:
-            return {"name": name, "kind": "http", "target": url, "ok": False, "detail": "таймаут", "latency_ms": None}
+            return {"name": name, "kind": "http", "target": url, "ok": False, "detail": "timeout", "latency_ms": None}
         if r.returncode == RC_NOT_FOUND:
-            return {"name": name, "kind": "http", "target": url, "ok": False, "detail": "curl не найден", "latency_ms": None}
+            return {"name": name, "kind": "http", "target": url, "ok": False, "detail": "curl not found", "latency_ms": None}
 
         parts = r.stdout.strip().split()
         code_num = int(parts[0]) if parts and parts[0].isdigit() else 0
@@ -164,5 +164,5 @@ class Diagnostics:
                 if err_lines:
                     detail += f" ({err_lines[-1]})"
             else:
-                detail = err_lines[-1] if err_lines else "нет ответа"
+                detail = err_lines[-1] if err_lines else "no response"
         return {"name": name, "kind": "http", "target": url, "ok": ok, "detail": detail, "latency_ms": latency_ms if ok else None}

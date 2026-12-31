@@ -97,11 +97,11 @@ def _render_page(token: str) -> str:
 
 
 _PAGE_TEMPLATE = r"""<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>VPN Deck — Импорт конфига</title>
+<title>VPN Deck — Config Import</title>
 <style>
   :root {
     --bg: #0e141b;
@@ -206,52 +206,52 @@ _PAGE_TEMPLATE = r"""<!DOCTYPE html>
   <div class="head">
     <h1>VPN Deck</h1>
     <div class="notice">
-      Работает только в одной локальной сети Wi-Fi и без включённого VPN.
+      Works only on the same local Wi-Fi network without VPN enabled.
     </div>
   </div>
 
   <div class="card">
-    <label for="raw">Ссылка, подписка или конфиг</label>
-    <textarea id="raw" placeholder="vless://...&#10;https://... (подписка)&#10;vpn://...&#10;[Interface] ... или JSON sing-box"></textarea>
+    <label for="raw">Share link, subscription URL, or config</label>
+    <textarea id="raw" placeholder="vless://...&#10;https://... (subscription)&#10;vpn://...&#10;[Interface] ... or sing-box JSON"></textarea>
 
     <div class="row">
-      <button type="button" class="btn btn-secondary" id="pasteBtn">Вставить из буфера</button>
+      <button type="button" class="btn btn-secondary" id="pasteBtn">Paste from clipboard</button>
       <label class="btn btn-secondary" style="margin:0;color:var(--text);">
-        Выбрать файл (.conf, .txt, .json)
+        Choose file (.conf, .txt, .json)
         <input type="file" id="fileInput" accept="text/plain,application/json,.conf,.txt,.json" class="hidden">
       </label>
     </div>
-    <div id="pasteHint" class="hint hidden">Нажмите в поле выше и выберите «Вставить» (или Ctrl+V / ⌘V)</div>
+    <div id="pasteHint" class="hint hidden">Tap the field above and choose Paste (or press Ctrl+V / ⌘V)</div>
 
     <div id="inspectStatus" class="status"></div>
 
     <div id="details" class="hidden">
       <div class="field">
-        <label for="cfgName">Имя конфига</label>
+        <label for="cfgName">Config name</label>
         <input type="text" id="cfgName" maxlength="12" autocomplete="off" spellcheck="false">
-        <div class="hint">До 12 символов: a-z, 0-9, _ = + . -</div>
+        <div class="hint">Up to 12 characters: a-z, 0-9, _ = + . -</div>
       </div>
 
       <div id="serverWrap" class="field hidden">
-        <label for="serverSelect">Сервер подписки</label>
+        <label for="serverSelect">Subscription server</label>
         <select id="serverSelect"></select>
-        <div class="hint">Потом можно сменить и пропинговать прямо на устройстве</div>
+        <div class="hint">You can switch and ping servers later on your device</div>
       </div>
 
       <label id="mtuWrap" class="check hidden">
         <input type="checkbox" id="fixMtu" checked>
-        <span id="mtuLabel">Установить MTU 1280 (рекомендуется для AWG)</span>
+        <span id="mtuLabel">Set MTU 1280 (recommended for AWG)</span>
       </label>
 
       <label id="overwriteWrap" class="check hidden">
         <input type="checkbox" id="overwriteCheck">
-        <span>Перезаписать существующий конфиг с таким именем</span>
+        <span>Overwrite existing config with this name</span>
       </label>
 
       <div id="warnings"></div>
     </div>
 
-    <button type="button" class="btn btn-primary" id="submitBtn" disabled>Отправить на устройство</button>
+    <button type="button" class="btn btn-primary" id="submitBtn" disabled>Send to device</button>
     <div id="resultStatus" class="status"></div>
   </div>
 </div>
@@ -306,7 +306,7 @@ async function runInspect(sourceFilename) {
     return;
   }
   const seq = ++inspectSeq;
-  showBox(inspectEl, "info", "Проверка конфига…");
+  showBox(inspectEl, "info", "Checking config…");
   submitBtn.disabled = true;
   try {
     const res = await fetch(BASE + "/inspect", {
@@ -319,10 +319,10 @@ async function runInspect(sourceFilename) {
     lastInspection = data;
     if (!data.success) {
       detailsEl.classList.add("hidden");
-      showBox(inspectEl, "err", data.error || "Не удалось распознать конфиг");
+      showBox(inspectEl, "err", data.error || "Could not recognize config");
       return;
     }
-    showBox(inspectEl, "ok", "Распознано: " + (data.label || data.kind));
+    showBox(inspectEl, "ok", "Detected: " + (data.label || data.kind));
     detailsEl.classList.remove("hidden");
     if (!nameTouched) {
       nameEl.value = data.suggested_name || data.kind || "vpn";
@@ -356,7 +356,7 @@ async function runInspect(sourceFilename) {
   } catch (e) {
     if (seq !== inspectSeq) return;
     detailsEl.classList.add("hidden");
-    showBox(inspectEl, "err", "Нет связи с устройством. Проверьте, что открыт экран QR в VPN Deck и оба устройства в одной Wi-Fi сети без VPN.");
+    showBox(inspectEl, "err", "Cannot reach device. Make sure the QR screen is open in VPN Deck and both devices are on the same Wi-Fi without VPN.");
   }
 }
 
@@ -412,11 +412,11 @@ submitBtn.addEventListener("click", async () => {
   if (!lastInspection || !lastInspection.success) return;
   const name = nameEl.value.trim();
   if (!name || name.length > 12 || !/^[a-zA-Z0-9_=+.-]+$/.test(name)) {
-    showBox(resultEl, "err", "Имя конфига: 1–12 символов (a-z, 0-9, _ = + . -)");
+    showBox(resultEl, "err", "Config name: 1–12 characters (a-z, 0-9, _ = + . -)");
     return;
   }
   submitBtn.disabled = true;
-  submitBtn.textContent = "Отправка…";
+  submitBtn.textContent = "Sending…";
   try {
     const payload = {
       name,
@@ -435,13 +435,13 @@ submitBtn.addEventListener("click", async () => {
       if (data.exists) {
         overwriteWrap.classList.remove("hidden");
       }
-      showBox(resultEl, "err", data.error || "Ошибка импорта");
+      showBox(resultEl, "err", data.error || "Import error");
       submitBtn.disabled = false;
-      submitBtn.textContent = "Отправить на устройство";
+      submitBtn.textContent = "Send to device";
       return;
     }
     const savedName = data.name || name;
-    showBox(resultEl, "ok", "✓ Конфиг «" + savedName + "» отправлен на устройство! Можно возвращаться в Steam.");
+    showBox(resultEl, "ok", "✓ Config \"" + savedName + "\" sent to device! You can return to Steam.");
     rawEl.value = "";
     nameTouched = false;
     lastInspection = null;
@@ -449,11 +449,11 @@ submitBtn.addEventListener("click", async () => {
     overwriteCheck.checked = false;
     detailsEl.classList.add("hidden");
     hideBox(inspectEl);
-    submitBtn.textContent = "Отправить на устройство";
+    submitBtn.textContent = "Send to device";
   } catch (e) {
-    showBox(resultEl, "err", "Ошибка отправки: " + e);
+    showBox(resultEl, "err", "Send error: " + e);
     submitBtn.disabled = false;
-    submitBtn.textContent = "Отправить на устройство";
+    submitBtn.textContent = "Send to device";
   }
 });
 </script>
@@ -709,7 +709,7 @@ class LanImportServer:
             if host is None:
                 return {
                     "success": False,
-                    "error": "Нет подключения к локальной сети Wi-Fi/LAN",
+                    "error": "No local Wi-Fi/LAN connection",
                     "active": False,
                     "url": None,
                     "host": None,

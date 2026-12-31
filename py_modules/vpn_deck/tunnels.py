@@ -99,7 +99,7 @@ class SingBoxBackend:
             server = vless_server(content)
             server_ip = None if is_ip(server) else self.resolver(server)
             if not is_ip(server) and server_ip is None:
-                return OpResult.fail(f"Не удалось получить адрес сервера {server}")
+                return OpResult.fail(f"Failed to resolve server address: {server}")
             options = VlessOptions(dns_server=self.settings.get("vless_dns_server"),
                                    ipv4_only=self.settings.get("vless_ipv4_only"))
             config = build_vless_config(content, cfg.interface, server_ip, options, direct_domains=direct)
@@ -144,7 +144,7 @@ class TunnelController:
             self.generation += 1
             cfg = self.configs.find(name)
             if cfg is None:
-                return OpResult.fail(f"Конфиг {name} не найден")
+                return OpResult.fail(f"Config '{name}' not found")
             result = self._switch_to(cfg)
             if result.success:
                 self.settings.set("last_active", cfg.name)
@@ -155,7 +155,7 @@ class TunnelController:
             self.generation += 1
             cfg = self.configs.find(name)
             if cfg is None:
-                return OpResult.fail(f"Конфиг {name} не найден")
+                return OpResult.fail(f"Config '{name}' not found")
             result = self._backend(cfg).stop(cfg.interface)
             self._forget(cfg)
             return result
@@ -169,7 +169,7 @@ class TunnelController:
                 stopped = self._backend(cfg).stop(cfg.interface)
                 if not stopped.success:
                     decky.logger.warning(f"Suspend stop failed for {cfg.name}: {stopped.error}")
-                    return OpResult.fail(f"Не удалось остановить {cfg.name}: {stopped.error}")
+                    return OpResult.fail(f"Failed to stop {cfg.name}: {stopped.error}")
             return OpResult.ok()
 
     def release(self, name: str) -> None:
@@ -242,7 +242,7 @@ class TunnelController:
         for p in previous:
             stopped = self._backend(p).stop(p.interface)
             if not stopped.success:
-                return OpResult.fail(f"Не удалось выключить {p.name}: {stopped.error}")
+                return OpResult.fail(f"Failed to stop {p.name}: {stopped.error}")
 
         result = self._backend(cfg).start(cfg)
         if not result.success and previous:

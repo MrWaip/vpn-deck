@@ -60,10 +60,10 @@ def _transport(p: Dict[str, str]) -> Optional[Json]:
     host = p.get("host")
 
     if net in UNSUPPORTED_TRANSPORTS:
-        raise ConfigImportError(f"Транспорт {net} не поддерживается sing-box")
+        raise ConfigImportError(f"Transport '{net}' is not supported by sing-box")
     if net in ("tcp", "raw"):
         if p.get("headerType", "none") not in ("", "none"):
-            raise ConfigImportError("Обфускация TCP (headerType) не поддерживается sing-box")
+            raise ConfigImportError("TCP headerType obfuscation is not supported by sing-box")
         return None
     if net == "ws":
         t: Json = {"type": "ws", "path": path}
@@ -113,18 +113,18 @@ def vless_outbound(link: str, server_ip: Optional[str] = None) -> Json:
     """
     link = link.strip()
     if not link.lower().startswith("vless://"):
-        raise ConfigImportError("Ссылка должна начинаться с vless://")
+        raise ConfigImportError("Link must start with vless://")
     try:
         url = urlsplit(link)
         server, port = url.hostname, url.port
     except ValueError:
-        raise ConfigImportError("Ссылка vless:// повреждена")
+        raise ConfigImportError("Corrupt vless:// link")
     if not url.username or not server or not port:
-        raise ConfigImportError("В ссылке vless:// нет UUID, адреса или порта")
+        raise ConfigImportError("vless:// link is missing UUID, host, or port")
 
     p = _params(url.query)
     if p.get("encryption", "none") not in ("", "none"):
-        raise ConfigImportError("VLESS encryption не поддерживается sing-box")
+        raise ConfigImportError("VLESS encryption is not supported by sing-box")
 
     out: Json = {
         "type": "vless",
@@ -216,23 +216,23 @@ def _dicts(value: Any) -> List[Json]:
 def validate_user_singbox(obj: Any) -> Json:
     """Safety checks only; schema validation is `sing-box check`'s job."""
     if not isinstance(obj, dict):
-        raise ConfigImportError("JSON-конфиг должен быть объектом")
+        raise ConfigImportError("JSON config must be an object")
     cfg: Json = obj
 
     inbounds = _dicts(cfg.get("inbounds"))
     if sum(1 for i in inbounds if i.get("type") == "tun") != 1:
-        raise ConfigImportError("В конфиге sing-box должен быть ровно один inbound типа tun")
+        raise ConfigImportError("sing-box config must have exactly one tun inbound")
 
     for key in FORBIDDEN_SECTIONS:
         if key in cfg:
             raise ConfigImportError(
-                f"Секция «{key}» не поддерживается: она может открывать порты или писать файлы от root")
+                f"Section '{key}' is not allowed: it can open listeners or write files as root")
 
     for inbound in inbounds:
         if inbound.get("type") != "tun" and str(inbound.get("listen", "")).strip() not in LOOPBACK_LISTEN:
             name = inbound.get("tag") or inbound.get("type")
             raise ConfigImportError(
-                f"Inbound «{name}» слушает не только localhost. Разрешены только listen 127.0.0.1 или ::1")
+                f"Inbound '{name}' listens outside localhost. Only 127.0.0.1 or ::1 is allowed")
     return cfg
 
 

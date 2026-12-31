@@ -36,7 +36,7 @@ class DiagnosticsTest(unittest.TestCase):
         res = Diagnostics(runner=runner).check([{"name": "YouTube", "kind": "http", "url": "https://www.youtube.com/generate_204"}])
         self.assertTrue(res[0]["ok"])
         self.assertEqual(res[0]["latency_ms"], 48.0)
-        self.assertIn("48 мс", res[0]["detail"])
+        self.assertIn("48 ms", res[0]["detail"])
         argv = runner.calls[0]
         self.assertIn("-4", argv)
         self.assertIn("--", argv)
@@ -47,7 +47,7 @@ class DiagnosticsTest(unittest.TestCase):
         res = Diagnostics(runner=runner).check([{"name": "Cloudflare", "kind": "trace", "url": "https://cloudflare.com/cdn-cgi/trace"}])
         self.assertTrue(res[0]["ok"])
         self.assertIn("NL", res[0]["detail"])
-        self.assertIn("65 мс", res[0]["detail"])
+        self.assertIn("65 ms", res[0]["detail"])
 
     def test_default_targets_avoid_icmp_ping_and_heavy_pages(self):
         kinds = [t["kind"] for t in DEFAULT_TARGETS]

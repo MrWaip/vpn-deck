@@ -22,8 +22,6 @@
   <img src="assets/demo.gif" alt="VPN Deck demo: QR code config import, VLESS subscription latency ping, and Gaming Mode toggle" width="760">
 </div>
 
-> **Note:** The plugin interface is currently in Russian.
-
 ## Features
 
 - **QR Code & Short LAN Link Import** — scan a QR code from your phone (iOS / Android) or open a short local URL on your PC to send `vless://`, AmneziaVPN `vpn://`, v2ray subscription URLs, `.conf`, or sing-box `.json` over local Wi-Fi. No typing long keys on a gamepad.
@@ -57,11 +55,11 @@ Once installed, future updates work in **1 click inside the plugin** (or automat
 ## Quick start
 
 1. Open Quick Access Menu (`···`) → Decky → **VPN Deck**.
-2. Click **Импорт по QR** *(works on the same local Wi-Fi network without VPN enabled)*:
+2. Click **Import via QR** *(works on the same local Wi-Fi network without VPN enabled)*:
    - Scan the QR code with your phone or open the short link on your PC.
    - Paste a link (`vless://`, subscription `https://...`, AmneziaVPN `vpn://`) or pick a file (`.conf`, `.txt`, `.json`).
-   - Click **Отправить на устройство** — the config appears immediately on your device.
-3. For a **VLESS subscription**, open **Сервер** → **Пропинговать** → click **⚡ Выбрать быстрый** (or pin favorite servers with ★).
+   - Click **Send to device** — the config appears immediately on your device.
+3. For a **VLESS subscription**, open **Server** → **Ping servers** → click **⚡ Pick fastest** (or pin favorite servers with ★).
 4. Flip the toggle next to your config.
 
 > **Tip (AmneziaWG):** If the tunnel connects but pages don't load, keep **MTU 1280** enabled during import.

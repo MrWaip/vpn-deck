@@ -245,7 +245,7 @@ class Plugin:
             if cfg.kind is ConfigKind.VLESS:
                 return vless_label(self.config_manager.read(cfg))
             if cfg.kind is ConfigKind.SUBSCRIPTION:
-                return f"Подписка · {SubscriptionConfig.loads(self.config_manager.read(cfg)).server}"
+                return f"Subscription · {SubscriptionConfig.loads(self.config_manager.read(cfg)).server}"
         except (OSError, ValueError, KeyError, ConfigImportError):
             pass
         return cfg.kind.label
@@ -341,7 +341,7 @@ class Plugin:
             name = name.get("name", "")
         sub = self._subscription(name)
         if sub is None:
-            return {"success": False, "error": "Это не подписка"}
+            return {"success": False, "error": "Not a subscription"}
         if not refresh and sub.servers:
             return self._subscription_payload(sub, list(sub.servers))
         servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
@@ -362,7 +362,7 @@ class Plugin:
 
         updated = self._mutate_subscription(name, sub.url, apply_refresh)
         if updated is None:
-            return {"success": False, "error": "Подписка была удалена или изменена"}
+            return {"success": False, "error": "Subscription was deleted or modified"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -376,7 +376,7 @@ class Plugin:
             name = name.get("name", "")
         sub = self._subscription(name)
         if sub is None:
-            return {"success": False, "error": "Это не подписка"}
+            return {"success": False, "error": "Not a subscription"}
 
         servers: List[Server]
         if refresh or not sub.servers:
@@ -408,7 +408,7 @@ class Plugin:
 
         updated = self._mutate_subscription(name, sub.url, apply_pings)
         if updated is None:
-            return {"success": False, "error": "Подписка была удалена или изменена во время проверки"}
+            return {"success": False, "error": "Subscription was deleted or modified during ping"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -421,9 +421,9 @@ class Plugin:
             name = name.get("name", "")
         sub = self._subscription(name)
         if sub is None:
-            return {"success": False, "error": "Это не подписка"}
+            return {"success": False, "error": "Not a subscription"}
         if sort_by is not None and sort_by not in VALID_SORT_MODES:
-            return {"success": False, "error": f"Неизвестная сортировка: {sort_by}"}
+            return {"success": False, "error": f"Unknown sort mode: {sort_by}"}
 
         servers = list(sub.servers) if sub.servers else parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
 
@@ -448,7 +448,7 @@ class Plugin:
 
         updated = self._mutate_subscription(name, sub.url, apply_prefs)
         if updated is None:
-            return {"success": False, "error": "Подписка была удалена или изменена"}
+            return {"success": False, "error": "Subscription was deleted or modified"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -458,7 +458,7 @@ class Plugin:
             name, server = name.get("name", ""), name.get("server", "")
         sub = self._subscription(name)
         if sub is None:
-            return {"success": False, "error": "Это не подписка"}
+            return {"success": False, "error": "Not a subscription"}
         try:
             servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
         except ConfigImportError:
@@ -467,7 +467,7 @@ class Plugin:
             servers = list(sub.servers)
         picked = find_server(servers, server)
         if picked is None:
-            return {"success": False, "error": f"Сервера «{server}» нет в подписке"}
+            return {"success": False, "error": f"Server '{server}' not found in subscription"}
         valid_names = {s.name for s in servers}
 
         def apply_pick(latest: SubscriptionConfig) -> SubscriptionConfig:
@@ -484,11 +484,11 @@ class Plugin:
 
         updated = self._mutate_subscription(name, sub.url, apply_pick)
         if updated is None:
-            return {"success": False, "error": "Подписка была удалена или изменена"}
+            return {"success": False, "error": "Subscription was deleted or modified"}
         reloaded = await asyncio.to_thread(self.controller.reload, name)
         self.status_probe.forget(self.config_manager.get_interface_name(name))
         if reloaded is not None and not reloaded.success:
-            return {"success": False, "error": f"Сервер сменён, но не переподключился: {reloaded.error}"}
+            return {"success": False, "error": f"Server changed, but reconnect failed: {reloaded.error}"}
         return {"success": True, "error": None}
 
     async def _toggle(self, config_name: Any, action: Callable[[str], Any], op: str) -> Json:
@@ -615,7 +615,7 @@ class Plugin:
                 return {
                     "success": False,
                     "exists": True,
-                    "error": f"Конфиг «{existing.name}» уже существует. Выберите другое имя или отметьте перезапись.",
+                    "error": f"Config '{existing.name}' already exists. Pick another name or check overwrite.",
                 }
         plan = plan_import(
             text,
@@ -632,7 +632,7 @@ class Plugin:
         self.status_probe.forget(cfg.interface)
         if reloaded is not None and not reloaded.success:
             self.record_error("reload", "ServiceError", reloaded.error or "unknown", {"interface": cfg.interface})
-            return {"success": False, "error": f"Конфиг сохранён, но не переподключился: {reloaded.error}"}
+            return {"success": False, "error": f"Config saved, but reconnect failed: {reloaded.error}"}
         return {
             "success": True,
             "error": "",
@@ -649,7 +649,7 @@ class Plugin:
             return {"success": False, "error": str(e)}
         except Exception as e:
             self.record_error("lan_inspect", type(e).__name__, str(e))
-            return {"success": False, "error": f"Ошибка проверки конфига: {e}"}
+            return {"success": False, "error": f"Config inspection failed: {e}"}
         return {
             "success": True,
             "error": None,
@@ -671,7 +671,7 @@ class Plugin:
         overwrite: bool = False,
     ) -> Json:
         if not name or len(name) > 12:
-            return {"success": False, "error": "Имя конфига должно быть от 1 до 12 символов"}
+            return {"success": False, "error": "Config name must be 1 to 12 characters"}
         try:
             return self._apply_import_sync(
                 name=name,
@@ -685,7 +685,7 @@ class Plugin:
             return {"success": False, "error": str(e)}
         except Exception as e:
             self.record_error("lan_import", type(e).__name__, str(e))
-            return {"success": False, "error": f"Не удалось сохранить конфиг: {e}"}
+            return {"success": False, "error": f"Failed to save config: {e}"}
 
     # ── LAN / QR import ──────────────────────────────────────────────
 
@@ -724,7 +724,7 @@ class Plugin:
         """What importing the file at `path` would do, without storing anything."""
         path = _arg(path, "path")
         if not os.path.isfile(path):
-            return {"success": False, "error": "Файл не найден"}
+            return {"success": False, "error": "File not found"}
         return await self._inspect(read_import_file(path))
 
     @_rpc
@@ -737,7 +737,7 @@ class Plugin:
                                 server: Optional[str] = None) -> Json:
         decky.logger.info(f"import_vpn_config: name={name}, path={path}, mtu={mtu}, server={server}")
         if not os.path.isfile(path):
-            return {"success": False, "error": "Файл не найден"}
+            return {"success": False, "error": "File not found"}
         return await self._import(name, read_import_file(path), mtu, server)
 
     @_rpc

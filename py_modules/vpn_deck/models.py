@@ -40,7 +40,7 @@ _LABELS = {
     ConfigKind.AWG: "AWG",
     ConfigKind.VLESS: "VLESS",
     ConfigKind.SINGBOX: "sing-box",
-    ConfigKind.SUBSCRIPTION: "Подписка",
+    ConfigKind.SUBSCRIPTION: "Subscription",
 }
 
 
