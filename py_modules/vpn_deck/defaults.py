@@ -56,3 +56,9 @@ EXIT_IP_REFRESH_SEC = 120
 # ── Restore after reboot ────────────────────────────────────────────
 RESTORE_ON_BOOT = True
 RESTORE_WAIT_SEC = 180
+
+# ── LAN / QR config import ──────────────────────────────────────────
+# Port >= 1024 so SteamOS firewalld (1024-65535/tcp) allows it out of the box.
+LAN_IMPORT_PORT = 8787
+LAN_IMPORT_IDLE_SEC = 300.0
+LAN_IMPORT_MAX_BODY_BYTES = MAX_IMPORT_BYTES * 2

@@ -16,6 +16,7 @@ from vpn_deck import (
     ConfigKind,
     ConfigManager,
     Json,
+    LanImportServer,
     StoredConfig,
     SubscriptionConfig,
     Diagnostics,
@@ -117,6 +118,12 @@ class Plugin:
         self.status_probe = StatusProbe(d.runner, d.service_manager)
         self.watcher = NetworkWatcher(self.controller, d.service_manager, d.runner,
                                       report_error=lambda op, msg: self.record_error(op, "NetworkWatch", msg))
+        self.lan_import = LanImportServer(
+            runner=d.runner,
+            inspect_fn=self._inspect_lan_text,
+            import_fn=self._import_lan_text,
+            vpn_state_fn=self._active_config_name,
+        )
         self._stop = threading.Event()
         self._restore_thread: Optional[threading.Thread] = None
 
@@ -160,6 +167,7 @@ class Plugin:
     async def _unload(self):
         decky.logger.info("VPN Deck plugin unloading")
         self._stop.set()
+        await asyncio.to_thread(self.lan_import.stop)
         await asyncio.to_thread(self.watcher.stop)
         if self._restore_thread is not None:
             await asyncio.to_thread(self._restore_thread.join, 90)
@@ -315,6 +323,82 @@ class Plugin:
     @_rpc
     async def check_binaries(self) -> Dict[str, bool]:
         return {name: path is not None for name, path in self.binary_manager.detect_binaries().items()}
+
+    def _active_config_name(self) -> Optional[str]:
+        running = self.controller.running()
+        return running[0].name if running else None
+
+    def _suggest_name(self, kind: ConfigKind) -> str:
+        base_map = {
+            ConfigKind.AWG: "awg",
+            ConfigKind.VLESS: "vless",
+            ConfigKind.SINGBOX: "singbox",
+            ConfigKind.SUBSCRIPTION: "sub",
+        }
+        base = base_map[kind]
+        taken = {c.name for c in self.config_manager.list_managed()}
+        if base not in taken:
+            return base
+        idx = 2
+        while True:
+            suffix = str(idx)
+            candidate = f"{base[:12 - len(suffix)]}{suffix}"
+            if candidate not in taken:
+                return candidate
+            idx += 1
+
+    def _inspect_lan_text(self, text: str) -> Json:
+        try:
+            plan = plan_import(check_import_text(text), fetch=self.fetch)
+        except ConfigImportError as e:
+            return {"success": False, "error": str(e)}
+        return {
+            "success": True,
+            "error": None,
+            "kind": plan.kind.value,
+            "label": plan.label,
+            "mtu": plan.mtu,
+            "mtu_warning": plan.mtu_warning,
+            "warnings": list(plan.warnings),
+            "servers": list(plan.servers),
+            "suggested_name": self._suggest_name(plan.kind),
+        }
+
+    def _import_lan_text(self, name: str, text: str, mtu: Optional[int], server: Optional[str]) -> Json:
+        if not name or len(name) > 12:
+            return {"success": False, "error": "Имя конфига должно быть от 1 до 12 символов"}
+        try:
+            plan = plan_import(check_import_text(text), mtu_override=mtu, server=server, fetch=self.fetch)
+        except ConfigImportError as e:
+            return {"success": False, "error": str(e)}
+        cfg = self.config_manager.write(name, plan.content, plan.kind)
+        reloaded = self.controller.reload(cfg.name)
+        if reloaded is not None and not reloaded.success:
+            self.record_error("reload", "ServiceError", reloaded.error or "unknown", {"interface": cfg.interface})
+            return {"success": False, "error": f"Конфиг сохранён, но не переподключился: {reloaded.error}"}
+        return {
+            "success": True,
+            "error": "",
+            "name": cfg.name,
+            "kind": plan.kind.value,
+            "label": plan.label,
+            "warnings": list(plan.warnings),
+        }
+
+    # ── LAN / QR import ──────────────────────────────────────────────
+
+    @_rpc
+    async def start_lan_import(self) -> Json:
+        return await asyncio.to_thread(self.lan_import.start)
+
+    @_rpc
+    async def get_lan_import_status(self) -> Json:
+        return await asyncio.to_thread(self.lan_import.status)
+
+    @_rpc
+    async def stop_lan_import(self) -> Json:
+        await asyncio.to_thread(self.lan_import.stop)
+        return {"success": True, "error": None}
 
     # ── configs ──────────────────────────────────────────────────────
 

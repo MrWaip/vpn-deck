@@ -246,6 +246,62 @@ class E2E(unittest.TestCase):
         self.assertNotIn("vd-tmp", sh("ip", "link"))
         self.assertIn(exit_ip(), DIRECT)
 
+    # ── LAN / QR import ──────────────────────────────────────────────
+    def test_lan_import_from_phone_or_pc(self):
+        import json as _json
+
+        started = run(self.plugin.start_lan_import())
+        self.assertTrue(started["success"], started)
+        try:
+            self.assertEqual(started["host"], "10.99.0.1")
+            self.assertFalse(started["vpn_active"])
+            url = started["url"]
+            base = f"http://{started['host']}:{started['port']}"
+
+            # Request from srv netns (simulating a phone/PC on the same Wi-Fi).
+            bad_code = sh("ip", "netns", "exec", "srv", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                          f"{base}/badtoken")
+            self.assertEqual(bad_code.strip(), "404")
+
+            page = sh("ip", "netns", "exec", "srv", "curl", "-sS", "--max-time", "5", url)
+            self.assertIn("Wi-Fi", page)
+
+            with open(os.path.join(CFG, "vless-tcp.txt")) as f:
+                vless_link = f.read().strip()
+
+            inspected = _json.loads(sh(
+                "ip", "netns", "exec", "srv", "curl", "-sS", "--max-time", "5",
+                "-H", "Content-Type: application/json",
+                "-d", _json.dumps({"text": vless_link}),
+                f"{url}/inspect",
+            ))
+            self.assertTrue(inspected["success"], inspected)
+            self.assertEqual(inspected["kind"], "vless")
+
+            imported = _json.loads(sh(
+                "ip", "netns", "exec", "srv", "curl", "-sS", "--max-time", "5",
+                "-H", "Content-Type: application/json",
+                "-d", _json.dumps({"name": "lanvless", "text": vless_link}),
+                f"{url}/import",
+            ))
+            self.assertTrue(imported["success"], imported)
+
+            status = run(self.plugin.get_lan_import_status())
+            self.assertEqual([i["name"] for i in status["imported"]], ["lanvless"])
+            names = [c["name"] for c in run(self.plugin.list_configs_with_status())]
+            self.assertIn("lanvless", names)
+
+            # While a VPN is active, status reports vpn_active=True so UI warns the user.
+            self.start("lanvless")
+            self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
+            vpn_status = run(self.plugin.get_lan_import_status())
+            self.assertTrue(vpn_status["vpn_active"])
+            self.assertEqual(vpn_status["active_config"], "lanvless")
+        finally:
+            run(self.plugin.stop_lan_import())
+            run(self.plugin.delete_vpn_config("lanvless"))
+        self.assertFalse(run(self.plugin.get_lan_import_status())["active"])
+
 
 if __name__ == "__main__":
     unittest.main()

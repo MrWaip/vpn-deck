@@ -22,8 +22,9 @@ import {
   openFilePicker,
   toaster,
 } from "@decky/api";
-import { useState, useEffect, useCallback, ReactNode } from "react";
-import { FaNetworkWired } from "react-icons/fa";
+import { useState, useEffect, useCallback, useRef, ReactNode } from "react";
+import { FaNetworkWired, FaQrcode } from "react-icons/fa";
+import qrcode from "qrcode-generator";
 
 interface VPNError {
   timestamp: number;
@@ -141,6 +142,29 @@ interface SymlinkRepairResult {
   results: SymlinkRepairItem[];
 }
 const repairSymlinks = callable<[], SymlinkRepairResult>("repair_symlinks");
+
+interface LanImportedItem {
+  name: string;
+  kind: string;
+  label: string;
+  at: number;
+}
+
+interface LanImportStatus extends RpcResult {
+  active: boolean;
+  url: string | null;
+  host: string | null;
+  port: number | null;
+  token: string | null;
+  vpn_active: boolean;
+  active_config: string | null;
+  imported: LanImportedItem[];
+  expires_in: number;
+}
+
+const startLanImport = callable<[], LanImportStatus>("start_lan_import");
+const getLanImportStatus = callable<[], LanImportStatus>("get_lan_import_status");
+const stopLanImport = callable<[], RpcResult>("stop_lan_import");
 
 interface DiagnosticsProbe {
   name: string;
@@ -271,6 +295,210 @@ function validateConfigName(name: string): { valid: boolean; error?: string } {
     };
   }
   return { valid: true };
+}
+
+function QrCodeSvg({ value, size = 188 }: { value: string; size?: number }) {
+  const qr = qrcode(0, "M");
+  qr.addData(value);
+  qr.make();
+  const count = qr.getModuleCount();
+  const margin = 2;
+  const cells: ReactNode[] = [];
+
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count; col++) {
+      if (!qr.isDark(row, col)) continue;
+      cells.push(<rect key={`${row}-${col}`} x={col} y={row} width={1} height={1} fill="#0e141b" />);
+    }
+  }
+
+  const total = count + margin * 2;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`${-margin} ${-margin} ${total} ${total}`}
+      shapeRendering="crispEdges"
+      style={{ display: "block", background: "#ffffff", borderRadius: "10px", flexShrink: 0 }}
+    >
+      <rect x={-margin} y={-margin} width={total} height={total} fill="#ffffff" />
+      {cells}
+    </svg>
+  );
+}
+
+function QrImportModal({
+  closeModal,
+  onSuccess,
+}: {
+  closeModal?: () => void;
+  onSuccess: () => void;
+}) {
+  const [session, setSession] = useState<LanImportStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [stoppingVpn, setStoppingVpn] = useState(false);
+  const seenCountRef = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
+
+    const begin = async () => {
+      try {
+        const started = await startLanImport();
+        if (!alive) return;
+        if (!started.success) {
+          setError(started.error ?? "Не удалось запустить сервер импорта");
+          return;
+        }
+        seenCountRef.current = started.imported.length;
+        setSession(started);
+
+        pollTimer = setInterval(async () => {
+          try {
+            const current = await getLanImportStatus();
+            if (!alive) return;
+            setSession(current);
+            if (current.imported.length > seenCountRef.current) {
+              const latest = current.imported[current.imported.length - 1];
+              seenCountRef.current = current.imported.length;
+              toaster.toast({ title: "Конфиг получен", body: latest.name });
+              onSuccess();
+            }
+          } catch (e) {
+            console.error("LAN import poll failed:", e);
+          }
+        }, 1500);
+      } catch (e) {
+        if (alive) setError(String(e));
+      }
+    };
+
+    begin();
+    return () => {
+      alive = false;
+      if (pollTimer !== undefined) clearInterval(pollTimer);
+      stopLanImport().catch((e) => console.error("Failed to stop LAN import:", e));
+    };
+  }, [onSuccess]);
+
+  const turnOffVpn = async () => {
+    if (!session?.active_config) return;
+    setStoppingVpn(true);
+    try {
+      const res = await vpnStopConfig({ config_name: session.active_config });
+      if (!res.success) {
+        toaster.toast({ title: "Ошибка", body: res.error ?? "Не удалось выключить VPN" });
+        return;
+      }
+      toaster.toast({ title: "VPN выключен", body: session.active_config });
+      const refreshed = await getLanImportStatus();
+      setSession(refreshed);
+      onSuccess();
+    } catch (e) {
+      toaster.toast({ title: "Ошибка", body: String(e) });
+    } finally {
+      setStoppingVpn(false);
+    }
+  };
+
+  const importedItems = session?.imported ?? [];
+  const hasUrl = Boolean(session?.active && session.url);
+
+  return (
+    <ModalRoot onCancel={closeModal} closeModal={closeModal}>
+      <DialogHeader>Импорт с телефона или ПК</DialogHeader>
+      <DialogBody>
+        <div style={STACK}>
+          <div
+            style={{
+              ...TEXT,
+              padding: "10px 12px",
+              borderRadius: "8px",
+              backgroundColor: "rgba(26, 159, 255, 0.14)",
+              border: "1px solid rgba(26, 159, 255, 0.35)",
+              color: "#cfe9ff",
+            }}
+          >
+            Работает только в одной локальной сети Wi-Fi и без включённого VPN.
+          </div>
+
+          {session?.vpn_active && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "8px",
+                backgroundColor: "rgba(251, 191, 36, 0.12)",
+                border: "1px solid rgba(251, 191, 36, 0.4)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+              }}
+            >
+              <div style={{ ...TEXT, color: COLOR_WARNING }}>
+                ⚠ Сейчас включён VPN («{session.active_config}») — телефон может не открыть ссылку.
+              </div>
+              <DialogButton onClick={turnOffVpn} disabled={stoppingVpn}>
+                {stoppingVpn ? "Отключение…" : "Выключить VPN"}
+              </DialogButton>
+            </div>
+          )}
+
+          {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
+          {!error && !hasUrl && <div style={HINT}>Запуск локальной страницы…</div>}
+
+          {hasUrl && session?.url && (
+            <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+              <QrCodeSvg value={session.url} size={172} />
+              <div style={{ display: "flex", flexDirection: "column", gap: "8px", minWidth: 0 }}>
+                <div style={TEXT}>
+                  1. Отсканируйте QR-код с телефона или откройте ссылку на ПК:
+                </div>
+                <div
+                  style={{
+                    fontFamily: "monospace",
+                    fontSize: "15px",
+                    fontWeight: "bold",
+                    padding: "8px 10px",
+                    borderRadius: "6px",
+                    backgroundColor: "rgba(255, 255, 255, 0.08)",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {session.url}
+                </div>
+                <div style={HINT}>
+                  2. Вставьте ссылку vless://, подписку, vpn:// или выберите файл — конфиг появится сам.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {importedItems.length > 0 && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "8px",
+                backgroundColor: "rgba(74, 222, 128, 0.12)",
+                border: "1px solid rgba(74, 222, 128, 0.35)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "4px",
+              }}
+            >
+              {importedItems.map((item) => (
+                <div key={`${item.name}-${item.at}`} style={{ ...TEXT, color: "#bbf7d0" }}>
+                  ✓ Получен конфиг: <strong>{item.name}</strong>
+                  {item.label ? ` (${item.label})` : ""}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </DialogBody>
+      <ModalActions onCancel={closeModal} cancelLabel="Готово" />
+    </ModalRoot>
+  );
 }
 
 function ImportConfigModal({
@@ -931,13 +1159,23 @@ function Content() {
         <PanelSectionRow>
           <ButtonItem
             layout="below"
+            onClick={() => showModal(<QrImportModal onSuccess={refreshConfigs} />)}
+          >
+            <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              <FaQrcode /> Добавить с телефона / ПК (QR)
+            </span>
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
             onClick={() =>
               showModal(
                 <ImportConfigModal existingNames={configs.map((c) => c.name)} onSuccess={refreshConfigs} />,
               )
             }
           >
-            Импортировать конфиг
+            Импортировать вручную / файл
           </ButtonItem>
         </PanelSectionRow>
         {configs.length > 0 && (
