@@ -22,7 +22,7 @@ import {
   openFilePicker,
   toaster,
 } from "@decky/api";
-import { useState, useEffect, useCallback, useRef, ReactNode } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, ReactNode } from "react";
 import { FaNetworkWired, FaQrcode } from "react-icons/fa";
 import qrcode from "qrcode-generator";
 
@@ -160,7 +160,7 @@ const setSubscriptionServer = callable<[string, string], RpcResult>("set_subscri
 const getSettings = callable<[], PluginSettings>("get_settings");
 const setSetting = callable<[string, PluginSettings[keyof PluginSettings]], RpcResult>("set_setting");
 const checkForUpdates = callable<[boolean], UpdateInfo>("check_for_updates");
-const installUpdate = callable<[string | null], InstallUpdateResult>("install_update");
+const installUpdate = callable<[], InstallUpdateResult>("install_update");
 const getErrors = callable<[], VPNError[]>("get_errors");
 const clearErrors = callable<[], boolean>("clear_errors");
 
@@ -231,26 +231,32 @@ const COLOR_ERROR = "#f87171";
 const COLOR_WARNING = "#fbbf24";
 const COLOR_OK = "#4ade80";
 
+type LatencyTier = {
+  color: string;
+  label: string;
+  shortLabel: string;
+};
+
+function latencyTier(ms: number): LatencyTier {
+  if (ms < 150) return { color: COLOR_OK, label: "Быстрый", shortLabel: "быстрый" };
+  if (ms < 300) return { color: COLOR_WARNING, label: "Средний", shortLabel: "средний" };
+  return { color: COLOR_ERROR, label: "Медленный", shortLabel: "медленный" };
+}
+
 function latencyColor(ms: number | null, tested: boolean): string {
   if (!tested) return "#8b929a";
   if (ms === null) return COLOR_ERROR;
-  if (ms < 150) return COLOR_OK;
-  if (ms < 300) return COLOR_WARNING;
-  return COLOR_ERROR;
+  return latencyTier(ms).color;
 }
 
 function formatLatency(ms: number | null, tested: boolean): string {
   if (!tested) return "Не проверен";
   if (ms === null) return "Недоступен";
-  if (ms < 150) return `● Быстрый · ${ms} мс`;
-  if (ms < 300) return `● Средний · ${ms} мс`;
-  return `● Медленный · ${ms} мс`;
+  return `● ${latencyTier(ms).label} · ${ms} мс`;
 }
 
 function formatLatencyShort(ms: number): string {
-  if (ms < 150) return `быстрый · ${ms} мс`;
-  if (ms < 300) return `средний · ${ms} мс`;
-  return `медленный · ${ms} мс`;
+  return `${latencyTier(ms).shortLabel} · ${ms} мс`;
 }
 
 /**
@@ -365,21 +371,25 @@ function validateConfigName(name: string): { valid: boolean; error?: string } {
 }
 
 function QrCodeSvg({ value, size = 188 }: { value: string; size?: number }) {
-  const qr = qrcode(0, "M");
-  qr.addData(value);
-  qr.make();
-  const count = qr.getModuleCount();
-  const margin = 2;
-  const cells: ReactNode[] = [];
+  const { total, cells } = useMemo(() => {
+    const qr = qrcode(0, "M");
+    qr.addData(value);
+    qr.make();
+    const count = qr.getModuleCount();
+    const margin = 2;
+    const rects: ReactNode[] = [];
 
-  for (let row = 0; row < count; row++) {
-    for (let col = 0; col < count; col++) {
-      if (!qr.isDark(row, col)) continue;
-      cells.push(<rect key={`${row}-${col}`} x={col} y={row} width={1} height={1} fill="#0e141b" />);
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (!qr.isDark(row, col)) continue;
+        rects.push(<rect key={`${row}-${col}`} x={col} y={row} width={1} height={1} fill="#0e141b" />);
+      }
     }
-  }
 
-  const total = count + margin * 2;
+    return { total: count + margin * 2, cells: rects };
+  }, [value]);
+
+  const margin = 2;
   return (
     <svg
       width={size}
@@ -403,17 +413,34 @@ function QrImportModal({
 }) {
   const [session, setSession] = useState<LanImportStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
   const [stoppingVpn, setStoppingVpn] = useState(false);
+  const [restartNonce, setRestartNonce] = useState(0);
   const seenCountRef = useRef(0);
+  const aliveRef = useRef(true);
 
   useEffect(() => {
-    let alive = true;
+    aliveRef.current = true;
+    let activeEffect = true;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
 
+    const clearPoll = () => {
+      if (pollTimer !== undefined) {
+        clearInterval(pollTimer);
+        pollTimer = undefined;
+      }
+    };
+
     const begin = async () => {
+      setError(null);
+      setExpired(false);
+      setSession(null);
       try {
         const started = await startLanImport();
-        if (!alive) return;
+        if (!activeEffect) {
+          stopLanImport().catch((e) => console.error("Failed to stop LAN import after close:", e));
+          return;
+        }
         if (!started.success) {
           setError(started.error ?? "Не удалось запустить сервер импорта");
           return;
@@ -424,7 +451,7 @@ function QrImportModal({
         pollTimer = setInterval(async () => {
           try {
             const current = await getLanImportStatus();
-            if (!alive) return;
+            if (!activeEffect) return;
             setSession(current);
             if (current.imported.length > seenCountRef.current) {
               const latest = current.imported[current.imported.length - 1];
@@ -432,40 +459,49 @@ function QrImportModal({
               toaster.toast({ title: "Конфиг получен", body: latest.name });
               onSuccess();
             }
+            if (!current.active) {
+              clearPoll();
+              setExpired(true);
+            }
           } catch (e) {
             console.error("LAN import poll failed:", e);
           }
         }, 1500);
       } catch (e) {
-        if (alive) setError(String(e));
+        if (activeEffect) setError(String(e));
       }
     };
 
     begin();
     return () => {
-      alive = false;
-      if (pollTimer !== undefined) clearInterval(pollTimer);
+      aliveRef.current = false;
+      activeEffect = false;
+      clearPoll();
       stopLanImport().catch((e) => console.error("Failed to stop LAN import:", e));
     };
-  }, [onSuccess]);
+  }, [onSuccess, restartNonce]);
 
   const turnOffVpn = async () => {
     if (!session?.active_config) return;
     setStoppingVpn(true);
     try {
       const res = await vpnStopConfig({ config_name: session.active_config });
+      if (!aliveRef.current) return;
       if (!res.success) {
         toaster.toast({ title: "Ошибка", body: res.error ?? "Не удалось выключить VPN" });
         return;
       }
       toaster.toast({ title: "VPN выключен", body: session.active_config });
       const refreshed = await getLanImportStatus();
+      if (!aliveRef.current) return;
       setSession(refreshed);
       onSuccess();
     } catch (e) {
-      toaster.toast({ title: "Ошибка", body: String(e) });
+      if (aliveRef.current) {
+        toaster.toast({ title: "Ошибка", body: String(e) });
+      }
     } finally {
-      setStoppingVpn(false);
+      if (aliveRef.current) setStoppingVpn(false);
     }
   };
 
@@ -512,7 +548,15 @@ function QrImportModal({
           )}
 
           {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
-          {!error && !hasUrl && <div style={HINT}>Запуск локальной страницы…</div>}
+          {!error && expired && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              <div style={HINT}>Время сессии импорта истекло (5 мин бездействия).</div>
+              <DialogButtonPrimary onClick={() => setRestartNonce((n) => n + 1)}>
+                Запустить снова
+              </DialogButtonPrimary>
+            </div>
+          )}
+          {!error && !expired && !hasUrl && <div style={HINT}>Запуск локальной страницы…</div>}
 
           {hasUrl && session?.url && (
             <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
@@ -803,9 +847,23 @@ function SettingsTab() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updating, setUpdating] = useState(false);
 
+  const aliveRef = useRef(true);
+
   useEffect(() => {
-    getSettings().then(setSettings).catch((e) => console.error("Failed to load settings:", e));
-    checkForUpdates(false).then(setUpdateInfo).catch((e) => console.error("Update check failed:", e));
+    aliveRef.current = true;
+    getSettings()
+      .then((res) => {
+        if (aliveRef.current) setSettings(res);
+      })
+      .catch((e) => console.error("Failed to load settings:", e));
+    checkForUpdates(false)
+      .then((res) => {
+        if (aliveRef.current) setUpdateInfo(res);
+      })
+      .catch((e) => console.error("Update check failed:", e));
+    return () => {
+      aliveRef.current = false;
+    };
   }, []);
 
   const update = async <K extends keyof PluginSettings>(key: K, value: PluginSettings[K]) => {
@@ -833,6 +891,7 @@ function SettingsTab() {
     setCheckingUpdate(true);
     try {
       const res = await checkForUpdates(true);
+      if (!aliveRef.current) return;
       setUpdateInfo(res);
       if (!res.success) {
         toaster.toast({ title: "Ошибка проверки", body: res.error ?? "Не удалось проверить обновления" });
@@ -842,35 +901,39 @@ function SettingsTab() {
         toaster.toast({ title: "VPN Deck актуален", body: `Версия v${res.current_version}` });
       }
     } catch (e) {
-      toaster.toast({ title: "Ошибка", body: String(e) });
+      if (aliveRef.current) toaster.toast({ title: "Ошибка", body: String(e) });
     } finally {
-      setCheckingUpdate(false);
+      if (aliveRef.current) setCheckingUpdate(false);
     }
   };
 
   const handleInstallUpdate = async () => {
     setUpdating(true);
     try {
-      const res = await installUpdate(updateInfo?.download_url ?? null);
+      const res = await installUpdate();
+      if (!aliveRef.current) return;
       if (!res.success) {
         toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
         return;
       }
       toaster.toast({ title: "Обновлено", body: `v${res.version ?? ""} — Decky перезапускается…` });
     } catch (e) {
-      toaster.toast({ title: "Ошибка обновления", body: String(e) });
+      if (aliveRef.current) toaster.toast({ title: "Ошибка обновления", body: String(e) });
     } finally {
-      setUpdating(false);
+      if (aliveRef.current) setUpdating(false);
     }
   };
 
   if (!settings) return null;
   let versionDesc = "Проверка версии…";
   if (updateInfo) {
-    if (updateInfo.update_available && updateInfo.latest_version) {
+    if (!updateInfo.success) {
+      versionDesc = `v${updateInfo.current_version} · не удалось проверить обновления`;
+    } else if (updateInfo.update_available && updateInfo.latest_version) {
       versionDesc = `Текущая: v${updateInfo.current_version} → доступна v${updateInfo.latest_version}`;
     } else {
-      versionDesc = `Установлена v${updateInfo.current_version} (актуальная)`;
+      const checkedSuffix = updateInfo.checked_at ? ` · проверено ${formatAgo(updateInfo.checked_at)}` : "";
+      versionDesc = `Установлена v${updateInfo.current_version} (актуальная)${checkedSuffix}`;
     }
   }
 
@@ -1093,8 +1156,10 @@ function ServerPickerModal({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pinging, setPinging] = useState(false);
+  const aliveRef = useRef(true);
 
   const applyResponse = (res: SubscriptionServersResponse) => {
+    if (!aliveRef.current) return;
     if (!res.success) {
       setError(res.error ?? "Не удалось загрузить серверы");
       return;
@@ -1104,9 +1169,15 @@ function ServerPickerModal({
   };
 
   useEffect(() => {
+    aliveRef.current = true;
     load()
       .then(applyResponse)
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        if (aliveRef.current) setError(String(e));
+      });
+    return () => {
+      aliveRef.current = false;
+    };
   }, []);
 
   const pick = async (server: string) => {
@@ -1116,9 +1187,11 @@ function ServerPickerModal({
     }
     setBusy(true);
     try {
-      if (await onPick(server)) closeModal?.();
+      if (await onPick(server)) {
+        if (aliveRef.current) closeModal?.();
+      }
     } finally {
-      setBusy(false);
+      if (aliveRef.current) setBusy(false);
     }
   };
 
@@ -1127,6 +1200,7 @@ function ServerPickerModal({
     setPinging(true);
     try {
       const res = await pingSubscriptionServers({ name: configName, refresh: true });
+      if (!aliveRef.current) return;
       applyResponse(res);
       if (res.success && res.items) {
         let okCount = 0;
@@ -1139,9 +1213,9 @@ function ServerPickerModal({
         });
       }
     } catch (e) {
-      setError(String(e));
+      if (aliveRef.current) setError(String(e));
     } finally {
-      setPinging(false);
+      if (aliveRef.current) setPinging(false);
     }
   };
 
@@ -1152,9 +1226,9 @@ function ServerPickerModal({
     try {
       applyResponse(await setSubscriptionPrefs({ name: configName, sort_by: nextSort }));
     } catch (e) {
-      setError(String(e));
+      if (aliveRef.current) setError(String(e));
     } finally {
-      setBusy(false);
+      if (aliveRef.current) setBusy(false);
     }
   };
 
@@ -1164,9 +1238,9 @@ function ServerPickerModal({
     try {
       applyResponse(await setSubscriptionPrefs({ name: configName, toggle_favorite: server }));
     } catch (e) {
-      setError(String(e));
+      if (aliveRef.current) setError(String(e));
     } finally {
-      setBusy(false);
+      if (aliveRef.current) setBusy(false);
     }
   };
 
@@ -1407,7 +1481,7 @@ function Content() {
     if (!updateInfo?.update_available) return;
     setUpdating(true);
     try {
-      const res = await installUpdate(updateInfo.download_url);
+      const res = await installUpdate();
       if (!res.success) {
         toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
         return;
@@ -1421,11 +1495,12 @@ function Content() {
   }, [updateInfo]);
 
   useEffect(() => {
+    let alive = true;
     refreshConfigs();
     loadErrors();
     checkForUpdates(false)
       .then((res) => {
-        if (res.success && res.update_available) setUpdateInfo(res);
+        if (alive && res.success && res.update_available) setUpdateInfo(res);
       })
       .catch((e) => console.error("Background update check failed:", e));
 
@@ -1433,6 +1508,7 @@ function Content() {
     const errorsInterval = setInterval(loadErrors, 10000);
 
     return () => {
+      alive = false;
       clearInterval(configsInterval);
       clearInterval(errorsInterval);
     };

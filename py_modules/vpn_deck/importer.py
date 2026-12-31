@@ -238,14 +238,15 @@ def _single_link(text: str, scheme: str) -> Optional[str]:
     return links[0] if links else None
 
 
-def _plan_awg(content: str, from_link: bool, mtu_override: Optional[int]) -> ImportPlan:
+def _plan_awg(content: str, from_link: bool, mtu_override: Optional[int], reject_hooks: bool = False) -> ImportPlan:
     info = inspect_awg_conf(content)
     warnings: List[str] = []
     if info.hooks:
         hooks = ", ".join(info.hooks)
-        if from_link:
+        if from_link or reject_hooks:
+            source = "Ссылка vpn://" if from_link else "Конфиг"
             raise ConfigImportError(
-                f"Ссылка vpn:// содержит команды {hooks}. Такие ссылки не импортируются: "
+                f"{source} содержит команды {hooks}. Такой конфиг нельзя импортировать по сети: "
                 "команды выполнились бы от root")
         warnings.append(f"В конфиге есть {hooks}: эти команды выполнятся от root при подключении")
 
@@ -285,7 +286,7 @@ def _plan_subscription(url: str, server: Optional[str], fetch: Optional[Callable
 
 
 def plan_import(text: str, mtu_override: Optional[int] = None, server: Optional[str] = None,
-                fetch: Optional[Callable[[str], str]] = None) -> ImportPlan:
+                fetch: Optional[Callable[[str], str]] = None, reject_hooks: bool = False) -> ImportPlan:
     """Detects what `text` is and returns what to store.
 
     The stored content is: the .conf text for AWG, the link itself for VLESS
@@ -313,5 +314,5 @@ def plan_import(text: str, mtu_override: Optional[int] = None, server: Optional[
 
     vpn = _single_link(stripped, "vpn://")
     if vpn:
-        return _plan_awg(decode_vpn_uri(vpn), from_link=True, mtu_override=mtu_override)
-    return _plan_awg(unflatten_conf(text), from_link=False, mtu_override=mtu_override)
+        return _plan_awg(decode_vpn_uri(vpn), from_link=True, mtu_override=mtu_override, reject_hooks=True)
+    return _plan_awg(unflatten_conf(text), from_link=False, mtu_override=mtu_override, reject_hooks=reject_hooks)

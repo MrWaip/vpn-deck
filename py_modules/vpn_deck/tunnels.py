@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
-from typing import Callable, Dict, List, Optional, Protocol
+from typing import Callable, Dict, List, Optional, Protocol, Tuple
 from urllib.parse import urlsplit
 
 import decky
@@ -160,7 +160,7 @@ class TunnelController:
             self._forget(cfg)
             return result
 
-    def suspend_active(self) -> None:
+    def suspend_active(self) -> OpResult:
         """Stops any running tunnel without clearing `last_active` intent.
         Used before applying a plugin update so restore_on_boot brings it back."""
         with self.lock:
@@ -169,6 +169,8 @@ class TunnelController:
                 stopped = self._backend(cfg).stop(cfg.interface)
                 if not stopped.success:
                     decky.logger.warning(f"Suspend stop failed for {cfg.name}: {stopped.error}")
+                    return OpResult.fail(f"Не удалось остановить {cfg.name}: {stopped.error}")
+            return OpResult.ok()
 
     def release(self, name: str) -> None:
         """Before deleting a config: stop it if running and drop the intent."""
@@ -191,6 +193,25 @@ class TunnelController:
             if cfg is None or cfg.interface not in self.running_interfaces():
                 return None
             return self.restart(cfg)
+
+    def apply_updated_config(
+        self,
+        name: str,
+        write_fn: Callable[[], StoredConfig],
+    ) -> Tuple[StoredConfig, Optional[OpResult]]:
+        """Atomically stops any running tunnel with the same name (even if its
+        ConfigKind is about to change), runs `write_fn`, and restarts it if it was on."""
+        with self.lock:
+            old_cfg = self.configs.find(name)
+            was_running = old_cfg is not None and old_cfg.interface in self.running_interfaces()
+            if was_running and old_cfg is not None:
+                stopped = self._backend(old_cfg).stop(old_cfg.interface)
+                if not stopped.success:
+                    decky.logger.warning(f"Stop before overwrite failed for {old_cfg.name}: {stopped.error}")
+            new_cfg = write_fn()
+            if not was_running:
+                return new_cfg, None
+            return new_cfg, self._backend(new_cfg).start(new_cfg)
 
     # ── background actions ───────────────────────────────────────────
     def restart(self, cfg: StoredConfig) -> OpResult:

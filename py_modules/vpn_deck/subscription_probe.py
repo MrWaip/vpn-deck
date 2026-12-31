@@ -95,17 +95,23 @@ def build_probe_config(
     }
 
 
-def _wait_port(port: int, proc: subprocess.Popen[bytes], timeout: float = 4.0) -> bool:
+def _wait_ports(ports: Sequence[int], proc: subprocess.Popen[bytes], timeout: float = 4.0) -> bool:
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+    remaining = list(ports)
+    while remaining and time.monotonic() < deadline:
         if proc.poll() is not None:
             return False
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                return True
-        except OSError:
+        still_waiting: List[int] = []
+        for port in remaining:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    continue
+            except OSError:
+                still_waiting.append(port)
+        remaining = still_waiting
+        if remaining:
             time.sleep(0.05)
-    return False
+    return not remaining
 
 
 def _probe_via_proxy(port: int, probe_url: str, timeout: float) -> Optional[int]:
@@ -133,8 +139,9 @@ def _probe_via_proxy(port: int, probe_url: str, timeout: float) -> Optional[int]
             conn.request("GET", full_target, headers={"Host": host, "Connection": "close"})
         resp = conn.getresponse()
         resp.read(256)
-        # 5xx from the local proxy (502/503/504) means upstream VLESS failed.
-        if resp.status >= 500:
+        # Only 2xx (e.g. 204 generate_204 or 200 echo) counts as reachable;
+        # redirects (3xx), blocks (403/404/451), and proxy errors (5xx) fail.
+        if not (200 <= resp.status < 300):
             return None
         elapsed_ms = int(round((time.monotonic() - start) * 1000))
         return max(1, elapsed_ms)
@@ -146,6 +153,81 @@ def _probe_via_proxy(port: int, probe_url: str, timeout: float) -> Optional[int]
                 conn.close()
             except Exception:
                 pass
+
+
+def _probe_entries(
+    valid_entries: Sequence[Tuple[int, Server, Optional[str]]],
+    singbox_binary: str,
+    probe_url: str,
+    timeout_sec: float,
+    bind_interface: Optional[str],
+) -> Dict[str, Optional[int]]:
+    results: Dict[str, Optional[int]] = {srv.name: None for _, srv, _ in valid_entries}
+    if not valid_entries:
+        return results
+
+    ports = _alloc_ports(len(valid_entries))
+    items = [
+        (idx, port, srv.link, server_ip)
+        for (idx, srv, server_ip), port in zip(valid_entries, ports)
+    ]
+    cfg = build_probe_config(items, bind_interface=bind_interface)
+
+    fd, cfg_path = tempfile.mkstemp(prefix="vpn-deck-probe-", suffix=".json")
+    proc: Optional[subprocess.Popen[bytes]] = None
+    started = False
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(cfg, f)
+        proc = subprocess.Popen(
+            [singbox_binary, "run", "-c", cfg_path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+            env=clean_env(),
+        )
+        started = _wait_ports(ports, proc, timeout=4.0)
+        if started:
+            def measure(entry: Tuple[Server, int]) -> Tuple[str, Optional[int]]:
+                srv, port = entry
+                return srv.name, _probe_via_proxy(port, probe_url, timeout_sec)
+
+            work = [(srv, port) for (_, srv, _), port in zip(valid_entries, ports)]
+            with ThreadPoolExecutor(max_workers=min(16, len(work))) as pool:
+                for name, ms in pool.map(measure, work):
+                    results[name] = ms
+    finally:
+        if proc is not None:
+            stderr_tail = ""
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                _, err_bytes = proc.communicate(timeout=2.0)
+                if err_bytes:
+                    stderr_tail = err_bytes.decode("utf-8", errors="replace").strip()[-300:]
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.communicate(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    pass
+            except OSError:
+                pass
+            if not started and stderr_tail:
+                decky.logger.warning(f"sing-box probe batch ({len(valid_entries)} servers) failed: {stderr_tail}")
+        try:
+            os.unlink(cfg_path)
+        except OSError:
+            pass
+
+    # If one malformed link crashed the whole sing-box batch, bisect to isolate it
+    # so the remaining healthy servers still get probed.
+    if not started and len(valid_entries) > 1:
+        mid = len(valid_entries) // 2
+        results.update(_probe_entries(valid_entries[:mid], singbox_binary, probe_url, timeout_sec, bind_interface))
+        results.update(_probe_entries(valid_entries[mid:], singbox_binary, probe_url, timeout_sec, bind_interface))
+    return results
 
 
 def _probe_batch(
@@ -186,52 +268,7 @@ def _probe_batch(
     if not valid_entries:
         return results
 
-    ports = _alloc_ports(len(valid_entries))
-    items = [
-        (idx, port, srv.link, server_ip)
-        for (idx, srv, server_ip), port in zip(valid_entries, ports)
-    ]
-    cfg = build_probe_config(items, bind_interface=bind_interface)
-
-    fd, cfg_path = tempfile.mkstemp(prefix="vpn-deck-probe-", suffix=".json")
-    proc: Optional[subprocess.Popen[bytes]] = None
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(cfg, f)
-        proc = subprocess.Popen(
-            [singbox_binary, "run", "-c", cfg_path],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,
-            env=clean_env(),
-        )
-        if not _wait_port(ports[0], proc, timeout=4.0):
-            decky.logger.warning("Temporary sing-box probe instance failed to start")
-            return results
-
-        def measure(entry: Tuple[Server, int]) -> Tuple[str, Optional[int]]:
-            srv, port = entry
-            return srv.name, _probe_via_proxy(port, probe_url, timeout_sec)
-
-        work = [(srv, port) for (_, srv, _), port in zip(valid_entries, ports)]
-        with ThreadPoolExecutor(max_workers=min(16, len(work))) as pool:
-            for name, ms in pool.map(measure, work):
-                results[name] = ms
-    finally:
-        if proc is not None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=2.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=2.0)
-            except OSError:
-                pass
-        try:
-            os.unlink(cfg_path)
-        except OSError:
-            pass
+    results.update(_probe_entries(valid_entries, singbox_binary, probe_url, timeout_sec, bind_interface))
     return results
 
 

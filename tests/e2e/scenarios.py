@@ -262,6 +262,14 @@ class E2E(unittest.TestCase):
 
             self.start("subping")
             self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
+
+            # Active-VPN bypass: pinging while a tunnel is already up must bind underlay wlan0
+            # and still measure real server latency accurately.
+            res_while_up = run(self.plugin.ping_subscription_servers({"name": "subping", "probe_url": ECHO}))
+            self.assertTrue(res_while_up["success"], res_while_up)
+            items_up = {i["name"]: i for i in res_while_up["items"]}
+            self.assertIsNotNone(items_up["Fast TCP"]["latency_ms"])
+            self.assertIsNone(items_up["Dead Port"]["latency_ms"])
         finally:
             run(self.plugin.delete_vpn_config("subping"))
 
@@ -375,7 +383,11 @@ class E2E(unittest.TestCase):
                 zf.writestr("vpn-deck/package.json", _json.dumps({"name": "vpn-deck", "version": "4.0.0"}))
                 zf.writestr("vpn-deck/main.py", "# v4.0.0\n")
                 zf.writestr("vpn-deck/dist/index.js", "// v4\n")
+                zf.writestr("vpn-deck/py_modules/vpn_deck/__init__.py", "")
                 zf.writestr("vpn-deck/bin/awg-quick", "#!/bin/sh\n")
+                zf.writestr("vpn-deck/bin/awg", "#!/bin/sh\n")
+                zf.writestr("vpn-deck/bin/amneziawg-go", "#!/bin/sh\n")
+                zf.writestr("vpn-deck/bin/sing-box", "#!/bin/sh\n")
             with open(release_json, "w") as f:
                 _json.dump({
                     "tag_name": "v4.0.0",

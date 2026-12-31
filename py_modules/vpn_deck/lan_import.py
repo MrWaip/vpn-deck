@@ -26,11 +26,14 @@ from .network_watch import is_tunnel_dev, read_routes
 from .runner import CommandRunner
 
 TOKEN_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
-TOKEN_LENGTH = 4
+TOKEN_LENGTH = 6
+BAD_TOKEN_WINDOW_SEC = 60.0
+BAD_TOKEN_MAX_ATTEMPTS = 15
+SOCKET_TIMEOUT_SEC = 15.0
 VIRTUAL_DEV_PREFIXES = ("lo", "docker", "br-", "veth", "virbr", "tun", "tap", "podman", "cni", "flannel", "tailscale", "zt")
 
 
-def _is_ignored_dev(dev: str) -> bool:
+def is_ignored_dev(dev: str) -> bool:
     if is_tunnel_dev(dev):
         return True
     for prefix in VIRTUAL_DEV_PREFIXES:
@@ -47,7 +50,7 @@ def _parse_global_ipv4(output: str) -> List[Tuple[str, str]]:
         if len(tokens) < 4:
             continue
         dev = tokens[1].rstrip(":")
-        if _is_ignored_dev(dev):
+        if is_ignored_dev(dev):
             continue
         if "inet" not in tokens:
             continue
@@ -75,7 +78,7 @@ def detect_lan_ipv4(runner: CommandRunner) -> Optional[str]:
         return None
 
     routes = read_routes(runner)
-    default_routes = [r for r in routes if r.dst.version == 4 and r.dst.prefixlen == 0 and not _is_ignored_dev(r.dev)]
+    default_routes = [r for r in routes if r.dst.version == 4 and r.dst.prefixlen == 0 and not is_ignored_dev(r.dev)]
     if default_routes:
         best_dev = min(default_routes, key=lambda r: r.metric).dev
         for dev, ip in candidates:
@@ -218,6 +221,7 @@ _PAGE_TEMPLATE = r"""<!DOCTYPE html>
         <input type="file" id="fileInput" accept="text/plain,application/json,.conf,.txt,.json" class="hidden">
       </label>
     </div>
+    <div id="pasteHint" class="hint hidden">Нажмите в поле выше и выберите «Вставить» (или Ctrl+V / ⌘V)</div>
 
     <div id="inspectStatus" class="status"></div>
 
@@ -239,6 +243,11 @@ _PAGE_TEMPLATE = r"""<!DOCTYPE html>
         <span id="mtuLabel">Установить MTU 1280 (рекомендуется для AWG)</span>
       </label>
 
+      <label id="overwriteWrap" class="check hidden">
+        <input type="checkbox" id="overwriteCheck">
+        <span>Перезаписать существующий конфиг с таким именем</span>
+      </label>
+
       <div id="warnings"></div>
     </div>
 
@@ -257,10 +266,18 @@ const serverWrap = document.getElementById("serverWrap");
 const serverSelect = document.getElementById("serverSelect");
 const mtuWrap = document.getElementById("mtuWrap");
 const fixMtu = document.getElementById("fixMtu");
+const overwriteWrap = document.getElementById("overwriteWrap");
+const overwriteCheck = document.getElementById("overwriteCheck");
 const warningsEl = document.getElementById("warnings");
 const submitBtn = document.getElementById("submitBtn");
 const fileInput = document.getElementById("fileInput");
 const pasteBtn = document.getElementById("pasteBtn");
+const pasteHint = document.getElementById("pasteHint");
+
+if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+  pasteBtn.classList.add("hidden");
+  pasteHint.classList.remove("hidden");
+}
 
 let nameTouched = false;
 let lastInspection = null;
@@ -276,9 +293,11 @@ function hideBox(el) {
   el.textContent = "";
 }
 
-async function runInspect(suggestedFromFile) {
+async function runInspect(sourceFilename) {
   const text = rawEl.value.trim();
   hideBox(resultEl);
+  overwriteWrap.classList.add("hidden");
+  overwriteCheck.checked = false;
   if (!text) {
     lastInspection = null;
     detailsEl.classList.add("hidden");
@@ -293,7 +312,7 @@ async function runInspect(suggestedFromFile) {
     const res = await fetch(BASE + "/inspect", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, filename: sourceFilename || null })
     });
     const data = await res.json();
     if (seq !== inspectSeq) return;
@@ -306,7 +325,7 @@ async function runInspect(suggestedFromFile) {
     showBox(inspectEl, "ok", "Распознано: " + (data.label || data.kind));
     detailsEl.classList.remove("hidden");
     if (!nameTouched) {
-      nameEl.value = suggestedFromFile || data.suggested_name || data.kind || "vpn";
+      nameEl.value = data.suggested_name || data.kind || "vpn";
     }
     if (data.servers && data.servers.length > 0) {
       serverSelect.innerHTML = "";
@@ -345,9 +364,23 @@ rawEl.addEventListener("input", () => {
   clearTimeout(timer);
   timer = setTimeout(() => runInspect(null), 400);
 });
-nameEl.addEventListener("input", () => { nameTouched = true; });
+rawEl.addEventListener("paste", () => {
+  clearTimeout(timer);
+  nameTouched = false;
+  timer = setTimeout(() => runInspect(null), 20);
+});
+nameEl.addEventListener("input", () => {
+  nameTouched = true;
+  overwriteWrap.classList.add("hidden");
+  overwriteCheck.checked = false;
+});
 
 pasteBtn.addEventListener("click", async () => {
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+    rawEl.focus();
+    pasteHint.classList.remove("hidden");
+    return;
+  }
   try {
     const clip = await navigator.clipboard.readText();
     if (clip) {
@@ -357,6 +390,7 @@ pasteBtn.addEventListener("click", async () => {
     }
   } catch (e) {
     rawEl.focus();
+    pasteHint.classList.remove("hidden");
   }
 });
 
@@ -367,8 +401,9 @@ fileInput.addEventListener("change", () => {
   reader.onload = () => {
     rawEl.value = String(reader.result || "");
     nameTouched = false;
-    const base = f.name.replace(/\.(conf|txt|vpn|json)$/i, "").replace(/[^a-zA-Z0-9_=+.-]/g, "-").slice(0, 12);
-    runInspect(base || null);
+    const fname = f.name;
+    fileInput.value = "";
+    runInspect(fname || null);
   };
   reader.readAsText(f);
 });
@@ -387,7 +422,8 @@ submitBtn.addEventListener("click", async () => {
       name,
       text: rawEl.value,
       mtu: lastInspection.mtu_warning && fixMtu.checked ? 1280 : null,
-      server: (lastInspection.servers && lastInspection.servers.length > 0) ? serverSelect.value : null
+      server: (lastInspection.servers && lastInspection.servers.length > 0) ? serverSelect.value : null,
+      overwrite: Boolean(overwriteCheck.checked)
     };
     const res = await fetch(BASE + "/import", {
       method: "POST",
@@ -396,15 +432,21 @@ submitBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!data.success) {
+      if (data.exists) {
+        overwriteWrap.classList.remove("hidden");
+      }
       showBox(resultEl, "err", data.error || "Ошибка импорта");
       submitBtn.disabled = false;
       submitBtn.textContent = "Отправить на устройство";
       return;
     }
-    showBox(resultEl, "ok", "✓ Конфиг «" + name + "» отправлен на устройство! Можно возвращаться в Steam.");
+    const savedName = data.name || name;
+    showBox(resultEl, "ok", "✓ Конфиг «" + savedName + "» отправлен на устройство! Можно возвращаться в Steam.");
     rawEl.value = "";
     nameTouched = false;
     lastInspection = null;
+    overwriteWrap.classList.add("hidden");
+    overwriteCheck.checked = false;
     detailsEl.classList.add("hidden");
     hideBox(inspectEl);
     submitBtn.textContent = "Отправить на устройство";
@@ -425,8 +467,8 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
 
 
-InspectFn = Callable[[str], Json]
-ImportFn = Callable[[str, str, Optional[int], Optional[str]], Json]
+InspectFn = Callable[[str, Optional[str]], Json]
+ImportFn = Callable[[str, str, Optional[int], Optional[str], bool], Json]
 VpnStateFn = Callable[[], Optional[str]]
 
 
@@ -441,7 +483,7 @@ class LanImportServer:
         vpn_state_fn: VpnStateFn,
         preferred_port: int = defaults.LAN_IMPORT_PORT,
         idle_timeout_sec: float = defaults.LAN_IMPORT_IDLE_SEC,
-        bind_host: str = "0.0.0.0",
+        bind_host: Optional[str] = None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.runner = runner
@@ -454,6 +496,7 @@ class LanImportServer:
         self.clock = clock
 
         self._lock = threading.RLock()
+        self._lifecycle_lock = threading.Lock()
         self._httpd: Optional[_QuietThreadingHTTPServer] = None
         self._serve_thread: Optional[threading.Thread] = None
         self._watchdog_thread: Optional[threading.Thread] = None
@@ -463,6 +506,23 @@ class LanImportServer:
         self._port: Optional[int] = None
         self._last_activity: float = 0.0
         self._imported: List[Json] = []
+        self._bad_token_times: List[float] = []
+
+    def _record_bad_token(self) -> bool:
+        """Returns True if bad-token attempts exceeded the rate limit."""
+        now = self.clock()
+        cutoff = now - BAD_TOKEN_WINDOW_SEC
+        with self._lock:
+            self._bad_token_times = [t for t in self._bad_token_times if t >= cutoff]
+            self._bad_token_times.append(now)
+            return len(self._bad_token_times) > BAD_TOKEN_MAX_ATTEMPTS
+
+    def _is_rate_limited(self) -> bool:
+        now = self.clock()
+        cutoff = now - BAD_TOKEN_WINDOW_SEC
+        with self._lock:
+            self._bad_token_times = [t for t in self._bad_token_times if t >= cutoff]
+            return len(self._bad_token_times) >= BAD_TOKEN_MAX_ATTEMPTS
 
     def _new_token(self) -> str:
         return "".join(secrets.choice(TOKEN_ALPHABET) for _ in range(TOKEN_LENGTH))
@@ -481,6 +541,12 @@ class LanImportServer:
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
+            timeout = SOCKET_TIMEOUT_SEC
+
+            def setup(self) -> None:
+                super().setup()
+                self.connection.settimeout(SOCKET_TIMEOUT_SEC)
+
             def log_message(self, format: str, *args: Any) -> None:
                 decky.logger.debug("lan_import: " + (format % args))
 
@@ -515,8 +581,17 @@ class LanImportServer:
                 return None
 
             def _read_json(self) -> Tuple[Optional[Json], Optional[Tuple[int, str]]]:
-                raw_len = self.headers.get("Content-Length")
-                if raw_len is None or not raw_len.isdigit():
+                ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if ctype != "application/json":
+                    return None, (HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json")
+                origin = (self.headers.get("Origin") or "").strip()
+                host_hdr = (self.headers.get("Host") or "").strip().lower()
+                if origin and host_hdr:
+                    origin_host = urlsplit(origin).netloc.lower()
+                    if origin_host != host_hdr:
+                        return None, (HTTPStatus.FORBIDDEN, "Cross-origin request rejected")
+                raw_len = (self.headers.get("Content-Length") or "").strip()
+                if not raw_len or not raw_len.isascii() or not raw_len.isdigit():
                     return None, (HTTPStatus.BAD_REQUEST, "Missing Content-Length")
                 length = int(raw_len)
                 if length > defaults.LAN_IMPORT_MAX_BODY_BYTES:
@@ -531,9 +606,14 @@ class LanImportServer:
                 return data, None
 
             def do_GET(self) -> None:
+                if parent._is_rate_limited():
+                    self._send_json(HTTPStatus.TOO_MANY_REQUESTS, {"success": False, "error": "Too many attempts"})
+                    return
                 sub = self._route()
                 if sub is None:
-                    self._send_json(HTTPStatus.NOT_FOUND, {"success": False, "error": "Not found"})
+                    limited = parent._record_bad_token()
+                    status = HTTPStatus.TOO_MANY_REQUESTS if limited else HTTPStatus.NOT_FOUND
+                    self._send_json(status, {"success": False, "error": "Not found"})
                     return
                 parent._touch()
                 if sub == "":
@@ -545,9 +625,14 @@ class LanImportServer:
                 self._send_json(HTTPStatus.NOT_FOUND, {"success": False, "error": "Not found"})
 
             def do_POST(self) -> None:
+                if parent._is_rate_limited():
+                    self._send_json(HTTPStatus.TOO_MANY_REQUESTS, {"success": False, "error": "Too many attempts"})
+                    return
                 sub = self._route()
                 if sub is None:
-                    self._send_json(HTTPStatus.NOT_FOUND, {"success": False, "error": "Not found"})
+                    limited = parent._record_bad_token()
+                    status = HTTPStatus.TOO_MANY_REQUESTS if limited else HTTPStatus.NOT_FOUND
+                    self._send_json(status, {"success": False, "error": "Not found"})
                     return
                 parent._touch()
                 data, err = self._read_json()
@@ -558,7 +643,9 @@ class LanImportServer:
 
                 if sub == "/inspect":
                     text = str(data.get("text", ""))
-                    res = parent.inspect_fn(text)
+                    fname_raw = data.get("filename")
+                    filename = str(fname_raw) if isinstance(fname_raw, str) and fname_raw.strip() else None
+                    res = parent.inspect_fn(text, filename)
                     self._send_json(HTTPStatus.OK, res)
                     return
 
@@ -566,10 +653,11 @@ class LanImportServer:
                     name = str(data.get("name", "")).strip()
                     text = str(data.get("text", ""))
                     mtu_raw = data.get("mtu")
-                    mtu = int(mtu_raw) if isinstance(mtu_raw, int) else None
+                    mtu = int(mtu_raw) if isinstance(mtu_raw, int) and not isinstance(mtu_raw, bool) else None
                     server_raw = data.get("server")
                     server = str(server_raw) if isinstance(server_raw, str) and server_raw else None
-                    res = parent.import_fn(name, text, mtu, server)
+                    overwrite = bool(data.get("overwrite", False))
+                    res = parent.import_fn(name, text, mtu, server, overwrite)
                     if res.get("success"):
                         with parent._lock:
                             parent._imported.append({
@@ -585,16 +673,17 @@ class LanImportServer:
 
         return Handler
 
-    def _bind_server(self, handler: type[BaseHTTPRequestHandler]) -> _QuietThreadingHTTPServer:
+    def _bind_server(self, host: str, handler: type[BaseHTTPRequestHandler]) -> _QuietThreadingHTTPServer:
+        bind_addr = self.bind_host if self.bind_host is not None else host
         if self.preferred_port > 0:
             try:
-                return _QuietThreadingHTTPServer((self.bind_host, self.preferred_port), handler)
+                return _QuietThreadingHTTPServer((bind_addr, self.preferred_port), handler)
             except OSError:
                 decky.logger.warning(f"LAN import port {self.preferred_port} busy, falling back to ephemeral port")
-        return _QuietThreadingHTTPServer((self.bind_host, 0), handler)
+        return _QuietThreadingHTTPServer((bind_addr, 0), handler)
 
-    def _watchdog(self) -> None:
-        while not self._stop_event.wait(5.0):
+    def _watchdog(self, stop_event: threading.Event) -> None:
+        while not stop_event.wait(5.0):
             if self.check_idle():
                 return
 
@@ -610,10 +699,11 @@ class LanImportServer:
         return True
 
     def start(self) -> Json:
-        with self._lock:
-            if self._httpd is not None:
-                self._last_activity = self.clock()
-                return self.status()
+        with self._lifecycle_lock:
+            with self._lock:
+                if self._httpd is not None:
+                    self._last_activity = self.clock()
+                    return self.status()
 
             host = detect_lan_ipv4(self.runner)
             if host is None:
@@ -632,31 +722,35 @@ class LanImportServer:
                 }
 
             token = self._new_token()
-            httpd = self._bind_server(self._build_handler(token))
+            httpd = self._bind_server(host, self._build_handler(token))
             port = int(httpd.server_address[1])
+            stop_event = threading.Event()
 
-            self._httpd = httpd
-            self._token = token
-            self._host = host
-            self._port = port
-            self._last_activity = self.clock()
-            self._imported = []
-            self._stop_event.clear()
+            with self._lock:
+                self._httpd = httpd
+                self._token = token
+                self._host = host
+                self._port = port
+                self._last_activity = self.clock()
+                self._imported = []
+                self._bad_token_times = []
+                self._stop_event = stop_event
 
-            self._serve_thread = threading.Thread(
-                target=httpd.serve_forever,
-                kwargs={"poll_interval": 0.2},
-                name="vpn-deck-lan-import",
-                daemon=True,
-            )
-            self._serve_thread.start()
-            self._watchdog_thread = threading.Thread(
-                target=self._watchdog,
-                name="vpn-deck-lan-import-watch",
-                daemon=True,
-            )
-            self._watchdog_thread.start()
-            decky.logger.info(f"LAN import server started at http://{host}:{port}/{token}")
+                self._serve_thread = threading.Thread(
+                    target=httpd.serve_forever,
+                    kwargs={"poll_interval": 0.2},
+                    name="vpn-deck-lan-import",
+                    daemon=True,
+                )
+                self._serve_thread.start()
+                self._watchdog_thread = threading.Thread(
+                    target=self._watchdog,
+                    args=(stop_event,),
+                    name="vpn-deck-lan-import-watch",
+                    daemon=True,
+                )
+                self._watchdog_thread.start()
+            decky.logger.info(f"LAN import server started at http://{host}:{port}/<redacted>")
             return self.status()
 
     def status(self) -> Json:
@@ -679,24 +773,33 @@ class LanImportServer:
             }
 
     def stop(self) -> None:
-        with self._lock:
-            httpd = self._httpd
-            serve_thread = self._serve_thread
-            self._httpd = None
-            self._serve_thread = None
-            self._watchdog_thread = None
-            self._token = None
-            self._host = None
-            self._port = None
-            self._stop_event.set()
-        if httpd is not None:
-            try:
-                httpd.shutdown()
-            except Exception as e:
-                decky.logger.warning(f"LAN import shutdown error: {e}")
-            try:
-                httpd.server_close()
-            except Exception as e:
-                decky.logger.warning(f"LAN import close error: {e}")
-        if serve_thread is not None and serve_thread.is_alive():
-            serve_thread.join(timeout=3.0)
+        with self._lifecycle_lock:
+            with self._lock:
+                httpd = self._httpd
+                serve_thread = self._serve_thread
+                watchdog_thread = self._watchdog_thread
+                stop_event = self._stop_event
+                self._httpd = None
+                self._serve_thread = None
+                self._watchdog_thread = None
+                self._token = None
+                self._host = None
+                self._port = None
+                stop_event.set()
+            if httpd is not None:
+                try:
+                    httpd.shutdown()
+                except Exception as e:
+                    decky.logger.warning(f"LAN import shutdown error: {e}")
+                try:
+                    httpd.server_close()
+                except Exception as e:
+                    decky.logger.warning(f"LAN import close error: {e}")
+            if serve_thread is not None and serve_thread.is_alive():
+                serve_thread.join(timeout=3.0)
+            if (
+                watchdog_thread is not None
+                and watchdog_thread.is_alive()
+                and watchdog_thread is not threading.current_thread()
+            ):
+                watchdog_thread.join(timeout=3.0)

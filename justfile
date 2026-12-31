@@ -50,7 +50,7 @@ build-plugin:
     bash infra/build-plugin.sh
 
 # Deploy built plugin directly to Steam Deck / Steam Machine over SSH
-deploy host="deck@192.168.0.34" key="$HOME/.ssh/id_ed25519":
+deploy host="deck@steamdeck.local" key="$HOME/.ssh/id_ed25519":
     pnpm build
     ssh -i {{ key }} {{ host }} 'mkdir -p /tmp/vpn-deck-stage'
     rsync -az --delete -e "ssh -i {{ key }}" main.py package.json plugin.json defaults/defaults.txt dist py_modules bin {{ host }}:/tmp/vpn-deck-stage/

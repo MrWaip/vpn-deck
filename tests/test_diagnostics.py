@@ -39,6 +39,7 @@ class DiagnosticsTest(unittest.TestCase):
         self.assertIn("48 мс", res[0]["detail"])
         argv = runner.calls[0]
         self.assertIn("-4", argv)
+        self.assertIn("--", argv)
         self.assertIn("%{time_starttransfer}", " ".join(argv))
 
     def test_trace_reports_country_and_latency(self):
@@ -53,6 +54,14 @@ class DiagnosticsTest(unittest.TestCase):
         urls = [t.get("url", "") for t in DEFAULT_TARGETS]
         self.assertNotIn("ping", kinds)
         self.assertTrue(any("youtube.com/generate_204" in u for u in urls))
+
+    def test_empty_targets_and_missing_fields_handled_cleanly(self):
+        diag = Diagnostics(runner=FakeRunner())
+        self.assertEqual(diag.check([]), [])
+        bad = diag.check([{"name": "NoUrl", "kind": "http"}, {"name": "NoHost", "kind": "ping"}])
+        self.assertEqual(len(bad), 2)
+        self.assertFalse(bad[0]["ok"])
+        self.assertFalse(bad[1]["ok"])
 
 
 if __name__ == "__main__":

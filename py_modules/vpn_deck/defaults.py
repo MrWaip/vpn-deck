@@ -20,9 +20,10 @@ MTU_MAX = 1500
 # carries no usable dns1/dns2; we do the same.
 AMNEZIA_FALLBACK_DNS = ("1.1.1.1", "1.0.0.1")
 
-# Panels pick the response format by User-Agent; a v2ray client gets the
-# base64 list of share links.
-SUBSCRIPTION_USER_AGENT = "v2rayN/7.0"
+# Panels pick the response format by User-Agent; v2rayN < 6.41 gets standard
+# base64 share links across Marzneshin, Marzban, 3x-ui, Remnawave, and Hiddify
+# (v2rayN >= 6.41 triggers Xray JSON output on Marzneshin).
+SUBSCRIPTION_USER_AGENT = "v2rayN/6.30"
 SUBSCRIPTION_PROBE_URL = "http://cp.cloudflare.com/generate_204"
 SUBSCRIPTION_PROBE_TIMEOUT_SEC = 4.0
 SUBSCRIPTION_PROBE_BATCH = 24
@@ -70,4 +71,5 @@ LAN_IMPORT_MAX_BODY_BYTES = MAX_IMPORT_BYTES * 2
 UPDATE_RELEASES_API_URL = "https://api.github.com/repos/MrWaip/vpn-deck/releases/latest"
 UPDATE_CHECK_TTL_SEC = 6 * 3600.0
 UPDATE_MAX_ZIP_BYTES = 120 * 1024 * 1024
+UPDATE_MAX_UNPACKED_BYTES = 250 * 1024 * 1024
 AUTO_UPDATE = False

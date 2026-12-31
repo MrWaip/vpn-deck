@@ -16,7 +16,7 @@
       "v2ray",
       "root"
     ],
-    "description": "VPN in Steam Deck & SteamOS Gaming Mode: VLESS (REALITY), v2ray subscriptions with speed ping, AmneziaWG, WireGuard, sing-box and QR import",
+    "description": "VPN in Steam Deck & SteamOS Gaming Mode: VLESS (REALITY), v2ray subscriptions with latency ping, AmneziaWG, WireGuard, sing-box, and QR import",
     "image": "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png"
   }
 }

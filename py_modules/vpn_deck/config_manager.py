@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 from typing import Any, Dict, List, Optional
 
 import decky
@@ -33,7 +34,7 @@ class ConfigManager:
         except OSError as e:
             decky.logger.error(f"Failed to create directory {self.config_dir}: {e}")
 
-    def _sanitize_name(self, name: str) -> str:
+    def sanitize_name(self, name: str) -> str:
         """Filesystem- and interface-safe name: a-z, 0-9, -, _."""
         name = os.path.basename(name)
         for kind in ConfigKind:
@@ -43,6 +44,9 @@ class ConfigManager:
         sanitized = re.sub(r"[^a-zA-Z0-9\-_]", "-", name)
         sanitized = re.sub(r"-+", "-", sanitized).strip("-").lower()
         return sanitized or "config"
+
+    def _sanitize_name(self, name: str) -> str:
+        return self.sanitize_name(name)
 
     def get_interface_name(self, name: str) -> str:
         return f"{self.config_prefix}{self._sanitize_name(name)}"
@@ -102,10 +106,19 @@ class ConfigManager:
                 self._remove_file(self._local_path(sanitized, other))
 
         local_path = self._local_path(sanitized, kind)
-        fd = os.open(local_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(content)
-        os.chmod(local_path, 0o600)
+        os.makedirs(self.config_dir, mode=0o700, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(prefix=f".{sanitized}.", suffix=".tmp", dir=self.config_dir)
+        try:
+            os.chmod(tmp_path, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(content)
+            os.replace(tmp_path, local_path)
+        except Exception:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
         decky.logger.info(f"Wrote config to {local_path}")
 
         if kind is ConfigKind.AWG:

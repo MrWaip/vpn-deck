@@ -1,7 +1,7 @@
 {
   "name": "vpn-deck",
   "version": "3.1.0",
-  "description": "VPN plugin for Steam Deck & SteamOS (Decky Loader) — VLESS REALITY, v2ray subscriptions with speed ping, AmneziaWG, WireGuard, sing-box & QR import",
+  "description": "VPN plugin for Steam Deck & SteamOS (Decky Loader) — VLESS REALITY, v2ray subscriptions with latency ping, AmneziaWG, WireGuard, sing-box & QR import",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
@@ -14,7 +14,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mrwaip/vpn-deck.git"
+    "url": "git+https://github.com/MrWaip/vpn-deck.git"
   },
   "keywords": [
     "decky",
@@ -39,9 +39,9 @@
   "author": "mrwaip",
   "license": "BSD-3-Clause",
   "bugs": {
-    "url": "https://github.com/mrwaip/vpn-deck/issues"
+    "url": "https://github.com/MrWaip/vpn-deck/issues"
   },
-  "homepage": "https://github.com/mrwaip/vpn-deck#readme",
+  "homepage": "https://github.com/MrWaip/vpn-deck#readme",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
     "@decky/ui": "^4.12.1",

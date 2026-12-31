@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 from tests.fakes import FakeBinaries, FakeRunner, tmpdir
 from tests.test_tunnels import make_configs
 from vpn_deck import Diagnostics, ServiceManager, Settings, SingBoxManager
+from vpn_deck.models import ConfigKind
 from vpn_deck.singbox_manager import SingBoxPaths
 from vpn_deck.subscription import (
     Server,
@@ -17,7 +18,7 @@ from vpn_deck.subscription import (
     fastest_server,
     sort_servers,
 )
-from vpn_deck.subscription_probe import build_probe_config
+from vpn_deck.subscription_probe import _probe_via_proxy, build_probe_config
 
 from main import Deps, Plugin
 
@@ -148,6 +149,67 @@ class SubscriptionProbePluginTest(unittest.TestCase):
         # list_configs_with_status exposes current server latency.
         listed = {c["name"]: c for c in run(reloaded.list_configs_with_status())}
         self.assertEqual(listed["sub"]["server_latency_ms"], 38)
+
+    def test_ping_preserves_concurrent_favorite_and_server_change(self):
+        self.assertTrue(run(self.plugin.import_text("sub", "https://sub.example/s"))["success"])
+
+        def slow_probe(servers: List[Server], probe_url: Optional[str] = None) -> Dict[str, Optional[int]]:
+            # Simulate user pinning 'nl' and switching server to 'de' while ping runs.
+            run(self.plugin.set_subscription_prefs({"name": "sub", "toggle_favorite": "nl"}))
+            run(self.plugin.set_subscription_server("sub", "de"))
+            return {s.name: 50 for s in servers}
+
+        self.plugin.probe_servers = slow_probe  # type: ignore[method-assign]
+        res = run(self.plugin.ping_subscription_servers("sub"))
+        self.assertTrue(res["success"], res)
+        self.assertEqual(res["current"], "de")
+        favs = [item["name"] for item in res["items"] if item["favorite"]]
+        self.assertEqual(favs, ["nl"])
+
+    def test_underlay_dev_ignores_virtual_interfaces(self):
+        routes = (
+            "default via 100.64.0.1 dev tailscale0 metric 50\n"
+            "default via 172.17.0.1 dev docker0 metric 60\n"
+            "default via 192.168.0.1 dev wlan0 metric 600\n"
+        )
+        self.runner.on("ip", "-o", "-4", "route", "show", "table", "main", stdout=routes)
+        self.runner.on("ip", "-o", "-6", "route", "show", "table", "main", stdout="")
+        self.assertEqual(self.plugin._underlay_dev(), "wlan0")
+
+    def test_ping_does_not_clobber_config_replaced_during_probe(self):
+        # Regression: deleting sub and importing VLESS under the same name during ping
+        # must never be overwritten back to SUBSCRIPTION when ping completes.
+        self.assertTrue(run(self.plugin.import_text("sub", "https://sub.example/s"))["success"])
+
+        def slow_probe(servers: List[Server], probe_url: Optional[str] = None) -> Dict[str, Optional[int]]:
+            run(self.plugin.delete_vpn_config("sub"))
+            res = run(self.plugin.import_text("sub", LINK_NL))
+            self.assertTrue(res["success"], res)
+            return {s.name: 42 for s in servers}
+
+        self.plugin.probe_servers = slow_probe  # type: ignore[method-assign]
+        ping_res = run(self.plugin.ping_subscription_servers("sub"))
+        self.assertFalse(ping_res["success"])
+        stored = self.configs.find("sub")
+        self.assertIsNotNone(stored)
+        assert stored is not None
+        self.assertIs(stored.kind, ConfigKind.VLESS)
+
+    def test_probe_via_proxy_rejects_redirects_and_4xx(self):
+        from unittest import mock
+
+        for status_code, should_succeed in ((204, True), (200, True), (302, False), (403, False), (404, False), (502, False)):
+            with self.subTest(status=status_code):
+                fake_resp = mock.Mock(status=status_code)
+                fake_resp.read.return_value = b""
+                fake_conn = mock.Mock()
+                fake_conn.getresponse.return_value = fake_resp
+                with mock.patch("vpn_deck.subscription_probe.http.client.HTTPConnection", return_value=fake_conn):
+                    ms = _probe_via_proxy(18000, "http://cp.cloudflare.com/generate_204", 2.0)
+                if should_succeed:
+                    self.assertIsNotNone(ms)
+                else:
+                    self.assertIsNone(ms)
 
 
 if __name__ == "__main__":

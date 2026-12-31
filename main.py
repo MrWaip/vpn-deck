@@ -44,7 +44,7 @@ from vpn_deck import (
     to_rpc,
 )
 from vpn_deck import defaults as _defaults
-from vpn_deck.network_watch import is_tunnel_dev
+from vpn_deck.lan_import import is_ignored_dev
 from vpn_deck.singbox import vless_label
 from vpn_deck.subscription import VALID_SORT_MODES, find_server
 
@@ -133,6 +133,7 @@ class Plugin:
             vpn_state_fn=self._active_config_name,
         )
         self.updater = PluginUpdater(runner=d.runner)
+        self._sub_lock = threading.Lock()
         self._stop = threading.Event()
         self._restore_thread: Optional[threading.Thread] = None
         self._auto_update_thread: Optional[threading.Thread] = None
@@ -161,21 +162,34 @@ class Plugin:
     def _maybe_auto_update(self) -> None:
         if not self.settings.get("auto_update"):
             return
-        # Wait briefly for Wi-Fi / restore before checking GitHub Releases.
-        if self._stop.wait(10.0):
-            return
-        if not self._online():
-            return
-        info = self.updater.check(force=False)
-        if not info.get("success") or not info.get("update_available"):
-            return
-        decky.logger.info(f"Auto-updating vpn-deck to {info.get('latest_version')}")
-        res = self.updater.install(
-            download_url=info.get("download_url"),
-            stop_vpn_fn=self.controller.suspend_active,
-        )
-        if not res.get("success"):
-            self.record_error("auto_update", "UpdateError", str(res.get("error") or "unknown"))
+        try:
+            # Wait for restore_on_boot (if running) so we don't race initial tunnel setup.
+            if self._restore_thread is not None and self._restore_thread.is_alive():
+                self._restore_thread.join(timeout=30.0)
+            # Poll briefly until Wi-Fi / route comes up after boot.
+            deadline = time.monotonic() + 60.0
+            while not self._online():
+                if time.monotonic() >= deadline or self._stop.wait(5.0):
+                    return
+            if self._stop.is_set():
+                return
+            # Never tear down an active session when restore_on_boot is off.
+            if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
+                decky.logger.info("Skipping auto-update while VPN is active and restore_on_boot is disabled")
+                return
+            info = self.updater.check(force=False)
+            if not info.get("success") or not info.get("update_available"):
+                return
+            if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
+                return
+            decky.logger.info(f"Auto-updating vpn-deck to {info.get('latest_version')}")
+            res = self.updater.install(
+                stop_vpn_fn=self.controller.suspend_active,
+            )
+            if not res.get("success"):
+                self.record_error("auto_update", "UpdateError", str(res.get("error") or "unknown"))
+        except Exception as e:
+            self.record_error("auto_update", type(e).__name__, str(e))
 
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
@@ -265,7 +279,7 @@ class Plugin:
 
     def _underlay_dev(self) -> Optional[str]:
         routes = read_routes(self.runner)
-        defaults_v4 = [r for r in routes if r.dst.version == 4 and r.dst.prefixlen == 0 and not is_tunnel_dev(r.dev)]
+        defaults_v4 = [r for r in routes if r.dst.version == 4 and r.dst.prefixlen == 0 and not is_ignored_dev(r.dev)]
         if not defaults_v4:
             return None
         return min(defaults_v4, key=lambda r: r.metric).dev
@@ -303,6 +317,22 @@ class Plugin:
             "fastest": fastest_server(servers, sub.pings),
         }
 
+    def _mutate_subscription(
+        self,
+        name: str,
+        expected_url: str,
+        mutate: Callable[[SubscriptionConfig], SubscriptionConfig],
+    ) -> Optional[SubscriptionConfig]:
+        """Atomically re-reads and updates a subscription config only if it still
+        exists as the same subscription (prevents clobbering a deleted/replaced config)."""
+        with self._sub_lock:
+            latest = self._subscription(name)
+            if latest is None or latest.url != expected_url:
+                return None
+            updated = mutate(latest)
+            self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+            return updated
+
     @_rpc
     async def get_subscription_servers(self, name: Any, refresh: bool = False) -> Json:
         """Servers in a subscription (cached when available, or fetched on refresh)."""
@@ -316,17 +346,23 @@ class Plugin:
             return self._subscription_payload(sub, list(sub.servers))
         servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
         valid_names = {s.name for s in servers}
-        updated = SubscriptionConfig(
-            url=sub.url,
-            server=sub.server,
-            link=sub.link,
-            servers=tuple(servers),
-            pings={k: v for k, v in sub.pings.items() if k in valid_names},
-            checked_at=sub.checked_at,
-            favorites=tuple(f for f in sub.favorites if f in valid_names),
-            sort_by=sub.sort_by,
-        )
-        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+
+        def apply_refresh(latest: SubscriptionConfig) -> SubscriptionConfig:
+            picked = find_server(servers, latest.server)
+            return SubscriptionConfig(
+                url=latest.url,
+                server=latest.server,
+                link=picked.link if picked is not None else latest.link,
+                servers=tuple(servers),
+                pings={k: v for k, v in latest.pings.items() if k in valid_names},
+                checked_at=latest.checked_at,
+                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                sort_by=latest.sort_by,
+            )
+
+        updated = self._mutate_subscription(name, sub.url, apply_refresh)
+        if updated is None:
+            return {"success": False, "error": "Подписка была удалена или изменена"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -355,18 +391,24 @@ class Plugin:
 
         pings = await asyncio.to_thread(self.probe_servers, servers, probe_url)
         valid_names = {s.name for s in servers}
-        picked = find_server(servers, sub.server)
-        updated = SubscriptionConfig(
-            url=sub.url,
-            server=sub.server,
-            link=picked.link if picked is not None else sub.link,
-            servers=tuple(servers),
-            pings=pings,
-            checked_at=time.time(),
-            favorites=tuple(f for f in sub.favorites if f in valid_names),
-            sort_by=sub.sort_by,
-        )
-        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+        now = time.time()
+
+        def apply_pings(latest: SubscriptionConfig) -> SubscriptionConfig:
+            picked = find_server(servers, latest.server)
+            return SubscriptionConfig(
+                url=latest.url,
+                server=latest.server,
+                link=picked.link if picked is not None else latest.link,
+                servers=tuple(servers),
+                pings=pings,
+                checked_at=now,
+                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                sort_by=latest.sort_by,
+            )
+
+        updated = self._mutate_subscription(name, sub.url, apply_pings)
+        if updated is None:
+            return {"success": False, "error": "Подписка была удалена или изменена во время проверки"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -380,32 +422,33 @@ class Plugin:
         sub = self._subscription(name)
         if sub is None:
             return {"success": False, "error": "Это не подписка"}
-
-        new_sort = sub.sort_by
-        if sort_by is not None:
-            if sort_by not in VALID_SORT_MODES:
-                return {"success": False, "error": f"Неизвестная сортировка: {sort_by}"}
-            new_sort = sort_by
-
-        favs = list(sub.favorites)
-        if toggle_favorite:
-            if toggle_favorite in favs:
-                favs.remove(toggle_favorite)
-            else:
-                favs.append(toggle_favorite)
+        if sort_by is not None and sort_by not in VALID_SORT_MODES:
+            return {"success": False, "error": f"Неизвестная сортировка: {sort_by}"}
 
         servers = list(sub.servers) if sub.servers else parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
-        updated = SubscriptionConfig(
-            url=sub.url,
-            server=sub.server,
-            link=sub.link,
-            servers=tuple(servers),
-            pings=dict(sub.pings),
-            checked_at=sub.checked_at,
-            favorites=tuple(favs),
-            sort_by=new_sort,
-        )
-        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+
+        def apply_prefs(latest: SubscriptionConfig) -> SubscriptionConfig:
+            new_sort = sort_by if sort_by is not None else latest.sort_by
+            favs = list(latest.favorites)
+            if toggle_favorite:
+                if toggle_favorite in favs:
+                    favs.remove(toggle_favorite)
+                else:
+                    favs.append(toggle_favorite)
+            return SubscriptionConfig(
+                url=latest.url,
+                server=latest.server,
+                link=latest.link,
+                servers=tuple(servers),
+                pings=dict(latest.pings),
+                checked_at=latest.checked_at,
+                favorites=tuple(favs),
+                sort_by=new_sort,
+            )
+
+        updated = self._mutate_subscription(name, sub.url, apply_prefs)
+        if updated is None:
+            return {"success": False, "error": "Подписка была удалена или изменена"}
         return self._subscription_payload(updated, servers)
 
     @_rpc
@@ -426,18 +469,24 @@ class Plugin:
         if picked is None:
             return {"success": False, "error": f"Сервера «{server}» нет в подписке"}
         valid_names = {s.name for s in servers}
-        updated = SubscriptionConfig(
-            url=sub.url,
-            server=picked.name,
-            link=picked.link,
-            servers=tuple(servers),
-            pings={k: v for k, v in sub.pings.items() if k in valid_names},
-            checked_at=sub.checked_at,
-            favorites=tuple(f for f in sub.favorites if f in valid_names),
-            sort_by=sub.sort_by,
-        )
-        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+
+        def apply_pick(latest: SubscriptionConfig) -> SubscriptionConfig:
+            return SubscriptionConfig(
+                url=latest.url,
+                server=picked.name,
+                link=picked.link,
+                servers=tuple(servers),
+                pings={k: v for k, v in latest.pings.items() if k in valid_names},
+                checked_at=latest.checked_at,
+                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                sort_by=latest.sort_by,
+            )
+
+        updated = self._mutate_subscription(name, sub.url, apply_pick)
+        if updated is None:
+            return {"success": False, "error": "Подписка была удалена или изменена"}
         reloaded = await asyncio.to_thread(self.controller.reload, name)
+        self.status_probe.forget(self.config_manager.get_interface_name(name))
         if reloaded is not None and not reloaded.success:
             return {"success": False, "error": f"Сервер сменён, но не переподключился: {reloaded.error}"}
         return {"success": True, "error": None}
@@ -494,11 +543,8 @@ class Plugin:
         return await asyncio.to_thread(self.updater.check, bool(force))
 
     @_rpc
-    async def install_update(self, download_url: Any = None) -> Json:
-        if isinstance(download_url, dict):
-            download_url = download_url.get("download_url")
-        url = str(download_url) if isinstance(download_url, str) and download_url else None
-        res = await asyncio.to_thread(self.updater.install, url, self.controller.suspend_active)
+    async def install_update(self) -> Json:
+        res = await asyncio.to_thread(self.updater.install, None, self.controller.suspend_active)
         if not res.get("success"):
             self.record_error("install_update", "UpdateError", str(res.get("error") or "unknown"))
         return res
@@ -531,7 +577,7 @@ class Plugin:
         running = self.controller.running()
         return running[0].name if running else None
 
-    def _suggest_name(self, kind: ConfigKind) -> str:
+    def _suggest_name(self, kind: ConfigKind, filename: Optional[str] = None) -> str:
         base_map = {
             ConfigKind.AWG: "awg",
             ConfigKind.VLESS: "vless",
@@ -539,6 +585,10 @@ class Plugin:
             ConfigKind.SUBSCRIPTION: "sub",
         }
         base = base_map[kind]
+        if filename:
+            cleaned = self.config_manager.sanitize_name(filename)[:12].strip("-")
+            if cleaned and cleaned != "config":
+                base = cleaned
         taken = {c.name for c in self.config_manager.list_managed()}
         if base not in taken:
             return base
@@ -550,32 +600,36 @@ class Plugin:
                 return candidate
             idx += 1
 
-    def _inspect_lan_text(self, text: str) -> Json:
-        try:
-            plan = plan_import(check_import_text(text), fetch=self.fetch)
-        except ConfigImportError as e:
-            return {"success": False, "error": str(e)}
-        return {
-            "success": True,
-            "error": None,
-            "kind": plan.kind.value,
-            "label": plan.label,
-            "mtu": plan.mtu,
-            "mtu_warning": plan.mtu_warning,
-            "warnings": list(plan.warnings),
-            "servers": list(plan.servers),
-            "suggested_name": self._suggest_name(plan.kind),
-        }
-
-    def _import_lan_text(self, name: str, text: str, mtu: Optional[int], server: Optional[str]) -> Json:
-        if not name or len(name) > 12:
-            return {"success": False, "error": "Имя конфига должно быть от 1 до 12 символов"}
-        try:
-            plan = plan_import(check_import_text(text), mtu_override=mtu, server=server, fetch=self.fetch)
-        except ConfigImportError as e:
-            return {"success": False, "error": str(e)}
-        cfg = self.config_manager.write(name, plan.content, plan.kind)
-        reloaded = self.controller.reload(cfg.name)
+    def _apply_import_sync(
+        self,
+        name: str,
+        text: str,
+        mtu: Optional[int],
+        server: Optional[str],
+        reject_hooks: bool,
+        allow_overwrite: bool,
+    ) -> Json:
+        if not allow_overwrite:
+            existing = self.config_manager.find(name)
+            if existing is not None:
+                return {
+                    "success": False,
+                    "exists": True,
+                    "error": f"Конфиг «{existing.name}» уже существует. Выберите другое имя или отметьте перезапись.",
+                }
+        plan = plan_import(
+            text,
+            mtu_override=mtu,
+            server=server,
+            fetch=self.fetch,
+            reject_hooks=reject_hooks,
+        )
+        with self._sub_lock:
+            cfg, reloaded = self.controller.apply_updated_config(
+                name,
+                lambda: self.config_manager.write(name, plan.content, plan.kind),
+            )
+        self.status_probe.forget(cfg.interface)
         if reloaded is not None and not reloaded.success:
             self.record_error("reload", "ServiceError", reloaded.error or "unknown", {"interface": cfg.interface})
             return {"success": False, "error": f"Конфиг сохранён, но не переподключился: {reloaded.error}"}
@@ -587,6 +641,51 @@ class Plugin:
             "label": plan.label,
             "warnings": list(plan.warnings),
         }
+
+    def _inspect_lan_text(self, text: str, filename: Optional[str] = None) -> Json:
+        try:
+            plan = plan_import(check_import_text(text), fetch=self.fetch, reject_hooks=True)
+        except ConfigImportError as e:
+            return {"success": False, "error": str(e)}
+        except Exception as e:
+            self.record_error("lan_inspect", type(e).__name__, str(e))
+            return {"success": False, "error": f"Ошибка проверки конфига: {e}"}
+        return {
+            "success": True,
+            "error": None,
+            "kind": plan.kind.value,
+            "label": plan.label,
+            "mtu": plan.mtu,
+            "mtu_warning": plan.mtu_warning,
+            "warnings": list(plan.warnings),
+            "servers": list(plan.servers),
+            "suggested_name": self._suggest_name(plan.kind, filename=filename),
+        }
+
+    def _import_lan_text(
+        self,
+        name: str,
+        text: str,
+        mtu: Optional[int],
+        server: Optional[str],
+        overwrite: bool = False,
+    ) -> Json:
+        if not name or len(name) > 12:
+            return {"success": False, "error": "Имя конфига должно быть от 1 до 12 символов"}
+        try:
+            return self._apply_import_sync(
+                name=name,
+                text=check_import_text(text),
+                mtu=mtu,
+                server=server,
+                reject_hooks=True,
+                allow_overwrite=overwrite,
+            )
+        except ConfigImportError as e:
+            return {"success": False, "error": str(e)}
+        except Exception as e:
+            self.record_error("lan_import", type(e).__name__, str(e))
+            return {"success": False, "error": f"Не удалось сохранить конфиг: {e}"}
 
     # ── LAN / QR import ──────────────────────────────────────────────
 
@@ -648,13 +747,15 @@ class Plugin:
         return await self._import(name, check_import_text(text), mtu, server)
 
     async def _import(self, name: str, text: str, mtu: Optional[int], server: Optional[str]) -> Json:
-        plan = await asyncio.to_thread(plan_import, text, mtu_override=mtu, server=server, fetch=self.fetch)
-        cfg = self.config_manager.write(name, plan.content, plan.kind)
-        reloaded = await asyncio.to_thread(self.controller.reload, cfg.name)
-        if reloaded is not None and not reloaded.success:
-            self.record_error("reload", "ServiceError", reloaded.error or "unknown", {"interface": cfg.interface})
-            return {"success": False, "error": f"Конфиг сохранён, но не переподключился: {reloaded.error}"}
-        return {"success": True, "error": "", "kind": plan.kind.value, "warnings": list(plan.warnings)}
+        return await asyncio.to_thread(
+            self._apply_import_sync,
+            name,
+            text,
+            mtu,
+            server,
+            False,
+            True,
+        )
 
     @_rpc
     async def delete_vpn_config(self, name: Any) -> Json:
@@ -663,7 +764,8 @@ class Plugin:
         if not name:
             return {"success": False, "config_name": None, "error": "name is required"}
         await asyncio.to_thread(self.controller.release, name)
-        return await self.config_manager.delete_config(name)
+        with self._sub_lock:
+            return await self.config_manager.delete_config(name)
 
     @_rpc
     async def repair_symlinks(self) -> Json:

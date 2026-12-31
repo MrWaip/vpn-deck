@@ -31,7 +31,8 @@ def run(coro: Any) -> Any:
 
 def make_plugin_zip(path: str, version: str = "4.0.0", wrap_dir: str = "vpn-deck",
                     extra_entries: dict[str, str] | None = None,
-                    omit_main: bool = False) -> str:
+                    omit_main: bool = False,
+                    omit_singbox: bool = False) -> str:
     prefix = f"{wrap_dir}/" if wrap_dir else ""
     with zipfile.ZipFile(path, "w") as zf:
         zf.writestr(f"{prefix}plugin.json", json.dumps({"name": "vpn-deck"}))
@@ -39,7 +40,12 @@ def make_plugin_zip(path: str, version: str = "4.0.0", wrap_dir: str = "vpn-deck
         if not omit_main:
             zf.writestr(f"{prefix}main.py", f"# version {version}\n")
         zf.writestr(f"{prefix}dist/index.js", "// bundle\n")
+        zf.writestr(f"{prefix}py_modules/vpn_deck/__init__.py", "")
         zf.writestr(f"{prefix}bin/awg-quick", "#!/bin/sh\n")
+        zf.writestr(f"{prefix}bin/awg", "#!/bin/sh\n")
+        zf.writestr(f"{prefix}bin/amneziawg-go", "#!/bin/sh\n")
+        if not omit_singbox:
+            zf.writestr(f"{prefix}bin/sing-box", "#!/bin/sh\n")
         if extra_entries:
             for name, content in extra_entries.items():
                 zf.writestr(name, content)
@@ -79,9 +85,11 @@ class ZipAndReplaceTest(unittest.TestCase):
 
     def test_rejects_incomplete_archive(self):
         base = tmpdir("updater-bad")
-        zpath = make_plugin_zip(os.path.join(base, "bad.zip"), omit_main=True)
-        with self.assertRaises(ValueError):
-            extract_validated_zip(zpath, os.path.join(base, "stage"))
+        for label, kwargs in (("no-main", {"omit_main": True}), ("no-singbox", {"omit_singbox": True})):
+            with self.subTest(case=label):
+                zpath = make_plugin_zip(os.path.join(base, f"{label}.zip"), **kwargs)
+                with self.assertRaises(ValueError):
+                    extract_validated_zip(zpath, os.path.join(base, f"stage-{label}"))
 
     def test_replace_plugin_dir_swaps_cleanly(self):
         base = tmpdir("updater-swap")
@@ -97,6 +105,49 @@ class ZipAndReplaceTest(unittest.TestCase):
         with open(os.path.join(target, "marker.txt")) as f:
             self.assertEqual(f.read(), "new")
         self.assertFalse(os.path.exists(staging))
+
+    def test_replace_plugin_dir_rolls_back_partial_copytree_failure(self):
+        from unittest import mock
+
+        base = tmpdir("updater-rollback")
+        target = os.path.join(base, "vpn-deck")
+        staging = os.path.join(base, "staging")
+        os.makedirs(target)
+        with open(os.path.join(target, "marker.txt"), "w") as f:
+            f.write("original")
+        os.makedirs(staging)
+        with open(os.path.join(staging, "marker.txt"), "w") as f:
+            f.write("broken-new")
+
+        real_rename = os.rename
+
+        def rename_exdev(src: str, dst: str) -> None:
+            if src == staging:
+                raise OSError("EXDEV")
+            real_rename(src, dst)
+
+        def partial_copytree(src: str, dst: str) -> str:
+            os.makedirs(dst, exist_ok=True)
+            with open(os.path.join(dst, "partial.txt"), "w") as f:
+                f.write("half")
+            raise OSError("ENOSPC")
+
+        with mock.patch("vpn_deck.updater.os.rename", side_effect=rename_exdev), \
+             mock.patch("vpn_deck.updater.shutil.copytree", side_effect=partial_copytree):
+            with self.assertRaises(OSError):
+                replace_plugin_dir(staging, target)
+
+        with open(os.path.join(target, "marker.txt")) as f:
+            self.assertEqual(f.read(), "original")
+        self.assertFalse(os.path.exists(os.path.join(target, "partial.txt")))
+
+    def test_rejects_corrupt_zip(self):
+        base = tmpdir("updater-corrupt")
+        bad_zip = os.path.join(base, "not-a-zip.zip")
+        with open(bad_zip, "wb") as f:
+            f.write(b"not a zip archive")
+        with self.assertRaises(ValueError):
+            extract_validated_zip(bad_zip, os.path.join(base, "stage"))
 
 
 class UpdaterPluginTest(unittest.TestCase):
@@ -118,7 +169,10 @@ class UpdaterPluginTest(unittest.TestCase):
             "html_url": "https://github.com/MrWaip/vpn-deck/releases/tag/v4.0.0",
             "body": "QR import and VLESS ping",
             "assets": [
-                {"name": "vpn-deck.zip", "browser_download_url": "https://example.test/vpn-deck.zip"},
+                {
+                    "name": "vpn-deck.zip",
+                    "browser_download_url": "https://github.com/MrWaip/vpn-deck/releases/download/v4.0.0/vpn-deck.zip",
+                },
             ],
         })
 
@@ -172,6 +226,52 @@ class UpdaterPluginTest(unittest.TestCase):
         self.assertEqual(self.restarted, [True])
         with open(os.path.join(self.plugin_dir, "package.json")) as f:
             self.assertEqual(json.load(f)["version"], "4.0.0")
+
+    def test_rejects_untrusted_download_url_and_flag_injection(self):
+        for bad_url in (
+            "-o /tmp/pwn",
+            "file:///etc/passwd",
+            "http://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip",
+            "https://evil.example/vpn-deck.zip",
+            "https://github.com/OtherUser/vpn-deck/releases/latest/download/vpn-deck.zip",
+        ):
+            with self.subTest(url=bad_url):
+                res = self.plugin.updater.install(download_url=bad_url)
+                self.assertFalse(res["success"], res)
+
+    def test_handles_non_dict_release_json(self):
+        bad_runner = FakeRunner({("curl",): CommandResult(0, "[]", "")})
+        upd = PluginUpdater(runner=bad_runner, plugin_dir=self.plugin_dir)
+        info = upd.check(force=True)
+        self.assertFalse(info["success"])
+
+    def test_concurrent_install_rejected(self):
+        self.plugin.updater._install_lock.acquire()
+        try:
+            res = self.plugin.updater.install()
+            self.assertFalse(res["success"])
+            self.assertIn("уже выполняется", res["error"])
+        finally:
+            self.plugin.updater._install_lock.release()
+
+    def test_rejects_archive_version_mismatch(self):
+        self.zip_fixture = make_plugin_zip(os.path.join(self.base, "wrong-ver.zip"), version="3.9.9")
+        res = run(self.plugin.install_update())
+        self.assertFalse(res["success"])
+        self.assertIn("не совпадает", res["error"])
+        self.assertEqual(self.restarted, [])
+        with open(os.path.join(self.plugin_dir, "package.json")) as f:
+            self.assertEqual(json.load(f)["version"], "3.1.0")
+
+    def test_aborts_if_stop_vpn_fails(self):
+        from vpn_deck.models import OpResult
+
+        res = self.plugin.updater.install(stop_vpn_fn=lambda: OpResult.fail("busy"))
+        self.assertFalse(res["success"])
+        self.assertIn("busy", res["error"])
+        self.assertEqual(self.restarted, [])
+        with open(os.path.join(self.plugin_dir, "package.json")) as f:
+            self.assertEqual(json.load(f)["version"], "3.1.0")
 
 
 if __name__ == "__main__":

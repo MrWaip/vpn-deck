@@ -109,11 +109,13 @@ class LanImportPluginTest(unittest.TestCase):
         self.assertEqual(http_req(f"{base_url}/")[0], 404)
         self.assertEqual(http_req(f"{base_url}/wrong/inspect", {"text": CONF})[0], 404)
 
-        # Valid token serves HTML with Wi-Fi / no-VPN warning.
+        # Valid token serves HTML with Wi-Fi / no-VPN warning and HTTP clipboard fallback.
         code, html = http_req(url)
         self.assertEqual(code, 200)
         self.assertIn("Wi-Fi", html)
         self.assertIn("VPN", html)
+        self.assertIn("pasteHint", html)
+        self.assertIn('addEventListener("paste"', html)
 
         # Inspect AWG config.
         code, body = http_req(f"{url}/inspect", {"text": CONF})
@@ -157,8 +159,8 @@ class LanImportPluginTest(unittest.TestCase):
         now = [100.0]
         srv = LanImportServer(
             runner=self.runner,
-            inspect_fn=lambda text: {"success": True},
-            import_fn=lambda name, text, mtu, server: {"success": True},
+            inspect_fn=lambda text, filename: {"success": True},
+            import_fn=lambda name, text, mtu, server, overwrite: {"success": True},
             vpn_state_fn=lambda: None,
             preferred_port=0,
             bind_host="127.0.0.1",
@@ -170,6 +172,92 @@ class LanImportPluginTest(unittest.TestCase):
         now[0] = 115.0
         srv.check_idle()
         self.assertFalse(srv.status()["active"])
+
+    def test_rejects_awg_hooks_over_lan(self):
+        started = run(self.plugin.start_lan_import())
+        url = started["url"]
+        hooked_conf = CONF.replace("[Interface]\n", "[Interface]\nPostUp = /bin/sh -c id\n")
+        code, body = http_req(f"{url}/inspect", {"text": hooked_conf})
+        self.assertEqual(code, 200)
+        self.assertFalse(json.loads(body)["success"])
+        code, body = http_req(f"{url}/import", {"name": "evil", "text": hooked_conf})
+        self.assertEqual(code, 200)
+        self.assertFalse(json.loads(body)["success"])
+        self.assertIsNone(run(self.plugin.get_vpn_config("evil")))
+
+    def test_rejects_cross_origin_non_json_and_unicode_content_length(self):
+        import http.client
+
+        started = run(self.plugin.start_lan_import())
+        port = int(started["port"])
+        token = started["token"]
+
+        # Non-JSON Content-Type -> 415.
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request("POST", f"/{token}/inspect", body='{"text":"x"}', headers={"Content-Type": "text/plain"})
+            self.assertEqual(conn.getresponse().status, 415)
+        finally:
+            conn.close()
+
+        # Cross-origin Origin -> 403.
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.request(
+                "POST",
+                f"/{token}/inspect",
+                body='{"text":"x"}',
+                headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            )
+            self.assertEqual(conn.getresponse().status, 403)
+        finally:
+            conn.close()
+
+        # Non-ASCII digit Content-Length -> 400 (must not crash handler).
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            conn.putrequest("POST", f"/{token}/inspect")
+            conn.putheader("Content-Type", "application/json")
+            conn.putheader("Content-Length", "²")
+            conn.endheaders()
+            self.assertEqual(conn.getresponse().status, 400)
+        finally:
+            conn.close()
+
+    def test_rate_limits_bad_tokens(self):
+        started = run(self.plugin.start_lan_import())
+        base_url = f"http://127.0.0.1:{started['port']}"
+        codes = [http_req(f"{base_url}/bad{i}")[0] for i in range(17)]
+        self.assertIn(429, codes)
+
+    def test_lan_import_requires_confirmation_before_overwrite_and_disambiguates_filenames(self):
+        started = run(self.plugin.start_lan_import())
+        url = started["url"]
+
+        # First file with long prefix gets clean suggested name and imports.
+        code, body = http_req(f"{url}/inspect", {"text": CONF, "filename": "amneziawg-server-01.conf"})
+        self.assertEqual(code, 200)
+        name1 = json.loads(body)["suggested_name"]
+        self.assertLessEqual(len(name1), 12)
+        code, body = http_req(f"{url}/import", {"name": name1, "text": CONF, "mtu": 1280})
+        self.assertTrue(json.loads(body)["success"])
+
+        # Second file with identical 12-char prefix gets a distinct suggested name!
+        code, body = http_req(f"{url}/inspect", {"text": CONF, "filename": "amneziawg-server-02.conf"})
+        self.assertEqual(code, 200)
+        name2 = json.loads(body)["suggested_name"]
+        self.assertNotEqual(name1, name2)
+        self.assertLessEqual(len(name2), 12)
+
+        # Attempting to import with the existing name without overwrite=True is rejected cleanly.
+        code, body = http_req(f"{url}/import", {"name": name1, "text": CONF, "mtu": 1280})
+        res = json.loads(body)
+        self.assertFalse(res["success"])
+        self.assertTrue(res.get("exists"))
+
+        # Explicit overwrite=True succeeds.
+        code, body = http_req(f"{url}/import", {"name": name1, "text": CONF, "mtu": 1280, "overwrite": True})
+        self.assertTrue(json.loads(body)["success"])
 
     def test_unload_stops_lan_import(self):
         started = run(self.plugin.start_lan_import())

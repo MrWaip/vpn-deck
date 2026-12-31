@@ -3,26 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VPN Deck — Steam Deck &amp; SteamOS VPN Plugin (VLESS REALITY, AmneziaWG, WireGuard, QR Import)</title>
-  <meta name="description" content="Best Decky Loader VPN plugin for Steam Deck, SteamOS, Steam Machine and Bazzite. Import VLESS (REALITY), v2ray subscriptions, AmneziaWG, WireGuard and sing-box via QR code, auto-ping fastest servers and toggle VPN in Gaming Mode.">
-  <meta name="keywords" content="steam deck vpn, steamos vpn, decky loader vpn, vless steam deck, amneziawg steam deck, wireguard steam deck, sing-box steam deck, v2ray steam deck, steam machine vpn, bazzite vpn">
+  <title>VPN Deck — VPN Plugin for Steam Deck &amp; SteamOS</title>
+  <meta name="description" content="Decky Loader VPN plugin for Steam Deck and SteamOS. Import VLESS (REALITY), v2ray subscriptions, AmneziaWG, WireGuard, and sing-box via QR code, ping VLESS latency, and toggle VPN in Gaming Mode.">
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png">
   <link rel="canonical" href="https://mrwaip.github.io/vpn-deck/">
   <link rel="alternate" hreflang="en" href="https://mrwaip.github.io/vpn-deck/">
   <link rel="alternate" hreflang="ru" href="https://mrwaip.github.io/vpn-deck/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://mrwaip.github.io/vpn-deck/">
   <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ru_RU">
   <meta property="og:title" content="VPN Deck — VPN in Steam Deck Gaming Mode">
-  <meta property="og:description" content="Scan QR. Pick fastest VLESS server. Flip the toggle. VLESS REALITY, v2ray subscriptions with speed ping, AmneziaWG, WireGuard & sing-box for Decky Loader.">
+  <meta property="og:description" content="Scan QR. Pick the fastest server. Flip the toggle. VLESS REALITY, v2ray subscriptions with latency ping, AmneziaWG, WireGuard &amp; sing-box for Decky Loader.">
   <meta property="og:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="VPN Deck — Decky Loader VPN plugin for Steam Deck and SteamOS">
   <meta property="og:url" content="https://mrwaip.github.io/vpn-deck/">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "VPN Deck",
-    "operatingSystem": "SteamOS, Linux, Bazzite",
+    "inLanguage": "en",
+    "operatingSystem": "SteamOS, Linux",
     "applicationCategory": "UtilitiesApplication",
-    "description": "Decky Loader VPN plugin for Steam Deck, SteamOS and Steam Machine supporting VLESS REALITY, v2ray subscriptions with latency probing, AmneziaWG, WireGuard, sing-box, QR LAN import and in-app auto-updates.",
+    "description": "Decky Loader VPN plugin for Steam Deck and SteamOS supporting VLESS REALITY, v2ray subscriptions with on-demand latency probing, AmneziaWG, WireGuard, sing-box, QR LAN import, and in-app updates.",
     "url": "https://mrwaip.github.io/vpn-deck/",
     "downloadUrl": "https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip",
     "license": "https://github.com/MrWaip/vpn-deck/blob/main/LICENSE",
@@ -30,30 +38,34 @@
   }
   </script>
   <style>
-    :root { --bg:#0d141d; --card:#172230; --text:#eef4fa; --muted:#97a9bf; --accent:#1a9fff; --ok:#4ade80; --border:rgba(255,255,255,.1); }
+    :root { --bg:#0d141d; --card:#172230; --text:#eef4fa; --muted:#97a9bf; --accent:#1a9fff; --border:rgba(255,255,255,.1); }
     * { box-sizing:border-box; }
     body { margin:0; background:radial-gradient(circle at top,#182b42 0%,var(--bg) 55%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; }
     .wrap { max-width:960px; margin:0 auto; padding:32px 20px 72px; }
-    header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:36px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px 16px; margin-bottom:36px; }
     .brand { display:flex; align-items:center; gap:12px; font-weight:800; font-size:20px; text-decoration:none; color:var(--text); }
     .brand img { width:40px; height:40px; border-radius:10px; }
-    nav a { color:var(--muted); text-decoration:none; margin-left:18px; font-size:14px; font-weight:600; }
+    nav { display:flex; flex-wrap:wrap; gap:10px 18px; }
+    nav a { color:var(--muted); text-decoration:none; font-size:14px; font-weight:600; }
     nav a:hover { color:var(--text); }
     .hero { text-align:center; }
-    h1 { font-size:clamp(32px,5vw,52px); line-height:1.1; margin:0 0 14px; letter-spacing:-.02em; }
-    .lead { font-size:19px; color:var(--muted); max-width:680px; margin:0 auto 24px; }
+    h1 { font-size:clamp(30px,5vw,50px); line-height:1.12; margin:0 0 14px; letter-spacing:-.02em; }
+    .lead { font-size:18px; color:var(--muted); max-width:680px; margin:0 auto 24px; }
     .cta { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-bottom:28px; }
     .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:700; text-decoration:none; cursor:pointer; border:1px solid var(--border); font-size:15px; }
     .btn-primary { background:var(--accent); color:#05131f; border-color:transparent; }
     .btn-secondary { background:var(--card); color:var(--text); }
-    .demo { width:100%; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
+    .demo { width:100%; height:auto; aspect-ratio:16/9; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
     h2 { font-size:26px; margin:48px 0 16px; }
-    .cmd-box { background:#090f16; border:1px solid var(--border); border-radius:12px; padding:14px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; overflow-x:auto; }
-    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; color:#8fd3ff; white-space:nowrap; }
+    .cmd-box { background:#090f16; border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .cmd-box code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding-bottom:2px; }
+    .cmd-box button { flex-shrink:0; }
+    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13.5px; color:#8fd3ff; overflow-wrap:anywhere; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
     .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
     .card h3 { margin:0 0 8px; font-size:18px; }
     .card p { margin:0; color:var(--muted); font-size:14px; }
+    .note { color:var(--muted); font-size:14px; margin-top:12px; }
     footer { margin-top:56px; padding-top:24px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
     footer a { color:var(--muted); }
   </style>
@@ -62,7 +74,7 @@
 <div class="wrap">
   <header>
     <a class="brand" href="./">
-      <img src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png" alt="VPN Deck">
+      <img src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png" alt="VPN Deck" width="40" height="40">
       VPN Deck
     </a>
     <nav>
@@ -75,40 +87,39 @@
 
   <section class="hero">
     <h1>VPN in Steam Deck Gaming Mode</h1>
-    <p class="lead">Scan QR from your phone, auto-ping VLESS subscriptions to pick the fastest server, and flip the toggle — AmneziaWG, WireGuard, VLESS REALITY &amp; sing-box for Decky Loader.</p>
+    <p class="lead">Scan a QR code from your phone, ping VLESS subscriptions to pick the fastest server, and toggle VPN without leaving Gaming Mode. Supports VLESS REALITY, AmneziaWG, WireGuard, and sing-box via Decky Loader.</p>
     <div class="cta">
       <a class="btn btn-primary" href="#install">Install in 1 Command</a>
       <a class="btn btn-secondary" href="https://github.com/MrWaip/vpn-deck/releases/latest">GitHub Releases</a>
     </div>
-    <video class="demo" autoplay loop muted playsinline poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
-      <source src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4" type="video/mp4">
-      <img src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif" alt="VPN Deck demo">
+    <video id="demoVideo" class="demo" width="1280" height="720" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
+      <source id="demoSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4" type="video/mp4">
     </video>
   </section>
 
   <section id="install">
-    <h2>Install on Steam Deck / SteamOS / Bazzite</h2>
-    <p>Requires <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>. Run this single command in Desktop Mode Konsole (or over SSH):</p>
+    <h2>Install on Steam Deck &amp; SteamOS</h2>
+    <p>Requires <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>. Run this command in Desktop Mode Konsole or over SSH (also works on Steam Machine, Bazzite, and other x86_64 Linux setups with Decky Loader):</p>
     <div class="cmd-box">
-      <code id="cmd">curl -fsSL https://mrwaip.github.io/vpn-deck/install.sh | bash</code>
-      <button class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent);this.textContent='Copied!'">Copy</button>
+      <code id="cmd">curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash</code>
+      <button type="button" class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="copyCmd(this)">Copy</button>
     </div>
-    <p style="color:var(--muted);font-size:14px;margin-top:12px">
+    <p class="note">
       Or install in Gaming Mode via Decky Developer → <strong>Install Plugin from URL</strong>:
-      <code>https://github.com/mrwaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
-      Future updates work in 1 click inside the plugin (or automatically on boot).
+      <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
+      Once installed, updates work in 1 click inside the plugin (with an optional auto-update on boot toggle in Settings). Note: the plugin UI is currently in Russian.
     </p>
   </section>
 
   <section id="features">
-    <h2>Why VPN Deck</h2>
+    <h2>Features</h2>
     <div class="grid">
-      <div class="card"><h3>QR &amp; Short LAN Link Import</h3><p>Send vless://, vpn://, v2ray subscription URLs, .conf or .json from your phone or PC over local Wi-Fi — zero typing on gamepad.</p></div>
-      <div class="card"><h3>Real VLESS Speed Ping</h3><p>Tests true end-to-end sing-box latency, sorts fastest servers to the top with human-friendly speed labels, pins ★ favorites and remembers results.</p></div>
-      <div class="card"><h3>1-Click &amp; Auto Updates</h3><p>Checks GitHub Releases inside Gaming Mode, downloads before stopping VPN, preserves configs and restarts cleanly.</p></div>
-      <div class="card"><h3>All Major Protocols</h3><p>VLESS (REALITY / TLS / WS / gRPC), 3x-ui / Marzban / Remnawave / Hiddify subscriptions, AmneziaWG, AmneziaVPN, WireGuard and sing-box JSON.</p></div>
-      <div class="card"><h3>Survives Sleep &amp; SteamOS Updates</h3><p>Automatic reconnect after sleep, Wi-Fi switching and router changes, plus auto-repair for /etc symlinks after SteamOS updates.</p></div>
-      <div class="card"><h3>Live Diagnostics</h3><p>Instant reachability check for Steam, YouTube, Discord, Twitch and Cloudflare exit country right from Quick Access.</p></div>
+      <div class="card"><h3>QR &amp; Short LAN Link Import</h3><p>Send vless://, AmneziaVPN vpn://, v2ray subscription URLs, .conf, or .json from your phone or PC over local Wi-Fi — no typing long keys on a gamepad.</p></div>
+      <div class="card"><h3>VLESS Latency Ping</h3><p>Measures real end-to-end sing-box latency on demand, sorts the fastest nodes to the top with clear labels, marks unreachable servers at the bottom, pins ★ favorites, and saves your last check.</p></div>
+      <div class="card"><h3>1-Click &amp; Optional Auto-Updates</h3><p>Checks GitHub Releases inside Gaming Mode, downloads before stopping VPN, preserves configs and settings, and restarts Decky cleanly. Startup auto-update can be enabled in Settings.</p></div>
+      <div class="card"><h3>Protocols &amp; Panels</h3><p>VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), v2ray / Xray subscriptions (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify), AmneziaWG, AmneziaVPN vpn:// (AWG/WG), WireGuard, and sing-box JSON.</p></div>
+      <div class="card"><h3>Resilient on SteamOS</h3><p>Reconnects after sleep, network switches, and router changes, and automatically repairs /etc AWG symlinks after SteamOS updates.</p></div>
+      <div class="card"><h3>Connectivity Diagnostics</h3><p>Quick reachability check for Steam, YouTube, Discord, Twitch, and Cloudflare exit country right from Quick Access.</p></div>
     </div>
   </section>
 
@@ -116,5 +127,42 @@
     Open-source under BSD-3-Clause · <a href="https://github.com/MrWaip/vpn-deck">github.com/MrWaip/vpn-deck</a>
   </footer>
 </div>
+<script>
+function copyCmd(btn) {
+  const text = document.getElementById("cmd").textContent;
+  const done = () => {
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = "Copy"; }, 2000);
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    return;
+  }
+  fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    if (document.execCommand("copy")) done();
+  } finally {
+    document.body.removeChild(ta);
+  }
+}
+document.getElementById("demoSource").addEventListener("error", () => {
+  const v = document.getElementById("demoVideo");
+  const img = document.createElement("img");
+  img.src = "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif";
+  img.alt = "VPN Deck demo";
+  img.className = "demo";
+  img.width = 1280;
+  img.height = 720;
+  v.replaceWith(img);
+});
+</script>
 </body>
 </html>

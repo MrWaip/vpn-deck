@@ -35,8 +35,66 @@ class ParseTest(unittest.TestCase):
     def test_unnamed_servers_get_numbers(self):
         self.assertEqual(parse_subscription(f"vless://{UUID}@h:1?type=tcp")[0].name, "Сервер 1")
 
+    def test_comments_bom_and_duplicate_names_disambiguated(self):
+        body = (
+            "\ufeff#profile-title: My Sub\n"
+            "#subscription-userinfo: upload=0\n"
+            f"{DE}\n"
+            f"{DE.replace('de.example', 'de2.example')}\n"
+            f"vless://{UUID}@a.example:443?type=tcp#Сервер 1\n"
+            f"vless://{UUID}@b.example:443?type=tcp\n"
+        )
+        servers = parse_subscription(body)
+        self.assertEqual([s.name for s in servers], ["Frankfurt", "Frankfurt (2)", "Сервер 1", "Сервер 4"])
+
+    def test_xray_json_subscription_array_and_object(self):
+        import json
+
+        xray_payload = [
+            {
+                "remarks": "NL Reality",
+                "outbounds": [
+                    {
+                        "protocol": "vless",
+                        "settings": {
+                            "vnext": [
+                                {
+                                    "address": "nl.example",
+                                    "port": 443,
+                                    "users": [{"id": UUID, "flow": "xtls-rprx-vision", "encryption": "none"}],
+                                }
+                            ]
+                        },
+                        "streamSettings": {
+                            "network": "tcp",
+                            "security": "reality",
+                            "realitySettings": {
+                                "publicKey": "PUBKEY123",
+                                "shortId": "abcd",
+                                "serverName": "www.microsoft.com",
+                                "fingerprint": "chrome",
+                            },
+                        },
+                    }
+                ],
+            }
+        ]
+        raw_json = json.dumps(xray_payload)
+        for body in (raw_json, b64(raw_json)):
+            servers = parse_subscription(body)
+            self.assertEqual(len(servers), 1)
+            self.assertEqual(servers[0].name, "NL Reality")
+            self.assertIn(f"vless://{UUID}@nl.example:443?", servers[0].link)
+            self.assertIn("pbk=PUBKEY123", servers[0].link)
+            self.assertIn("sid=abcd", servers[0].link)
+            self.assertIn("sni=www.microsoft.com", servers[0].link)
+
+    def test_loads_rejects_non_dict_json(self):
+        with self.assertRaises(ValueError):
+            SubscriptionConfig.loads("[]")
+
     def test_errors(self):
-        for body in ("<html>login</html>", b64("vmess://x\ntrojan://y")):
+        for body in ("", "<html>login</html>", b64("vmess://x\ntrojan://y"), '{"outbounds": []}'):
             with self.subTest(body=body[:20]):
                 with self.assertRaises(ConfigImportError):
                     parse_subscription(body)
@@ -65,7 +123,8 @@ class ImportTest(unittest.TestCase):
         runner = FakeRunner().on("curl", stdout="BODY")
         self.assertEqual(curl_fetcher(runner)(URL), "BODY")
         argv = runner.calls[0]
-        self.assertIn("v2rayN/7.0", argv)
+        self.assertIn("v2rayN/6.30", argv)
+        self.assertIn("--", argv)
         self.assertEqual(argv[-1], URL)
         with self.assertRaises(ConfigImportError):
             curl_fetcher(runner)("file:///etc/shadow")

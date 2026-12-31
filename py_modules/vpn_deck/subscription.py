@@ -14,8 +14,8 @@ import binascii
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
-from urllib.parse import unquote
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from urllib.parse import quote, unquote, urlencode
 
 from . import defaults
 from .errors import ConfigImportError
@@ -64,6 +64,8 @@ class SubscriptionConfig:
     @classmethod
     def loads(cls, text: str) -> SubscriptionConfig:
         obj = json.loads(text)
+        if not isinstance(obj, dict):
+            raise ValueError("Expected JSON object")
         raw_servers = obj.get("servers")
         servers: List[Server] = []
         if isinstance(raw_servers, list):
@@ -107,23 +109,203 @@ def is_subscription_url(text: str) -> bool:
     return re.fullmatch(r"https?://\S+", text.strip()) is not None
 
 
+_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+
+
+def _unique_name(raw_name: str, fallback_idx: int, used: Set[str]) -> str:
+    base = raw_name.strip() or f"Сервер {fallback_idx}"
+    if base not in used:
+        used.add(base)
+        return base
+    suffix = 2
+    while True:
+        candidate = f"{base} ({suffix})"
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+        suffix += 1
+
+
+def _has_plain_links(text: str) -> bool:
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if _SCHEME_RE.match(line):
+            return True
+    return False
+
+
+def _xray_outbound_to_vless(outbound: Dict[str, Any], remarks: str) -> Optional[Tuple[str, str]]:
+    if str(outbound.get("protocol") or "").lower() != "vless":
+        return None
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict):
+        return None
+    vnext = settings.get("vnext")
+    if not isinstance(vnext, list) or not vnext or not isinstance(vnext[0], dict):
+        return None
+    node = vnext[0]
+    address = str(node.get("address") or "").strip()
+    port = node.get("port")
+    users = node.get("users")
+    if not address or not isinstance(port, int) or isinstance(port, bool):
+        return None
+    if not isinstance(users, list) or not users or not isinstance(users[0], dict):
+        return None
+    user = users[0]
+    uid = str(user.get("id") or "").strip()
+    if not uid:
+        return None
+
+    params: Dict[str, str] = {}
+    encryption = str(user.get("encryption") or "").strip()
+    if encryption and encryption != "none":
+        params["encryption"] = encryption
+    flow = str(user.get("flow") or "").strip()
+    if flow:
+        params["flow"] = flow
+
+    stream = outbound.get("streamSettings")
+    if isinstance(stream, dict):
+        network = str(stream.get("network") or "tcp").strip().lower()
+        params["type"] = network
+        security = str(stream.get("security") or "none").strip().lower()
+        params["security"] = security
+
+        if security == "reality":
+            rs = stream.get("realitySettings")
+            if isinstance(rs, dict):
+                if rs.get("publicKey"):
+                    params["pbk"] = str(rs["publicKey"])
+                if rs.get("shortId") is not None and str(rs.get("shortId")):
+                    params["sid"] = str(rs["shortId"])
+                if rs.get("serverName"):
+                    params["sni"] = str(rs["serverName"])
+                if rs.get("fingerprint"):
+                    params["fp"] = str(rs["fingerprint"])
+                if rs.get("spiderX"):
+                    params["spx"] = str(rs["spiderX"])
+        elif security == "tls":
+            ts = stream.get("tlsSettings")
+            if isinstance(ts, dict):
+                if ts.get("serverName"):
+                    params["sni"] = str(ts["serverName"])
+                if ts.get("fingerprint"):
+                    params["fp"] = str(ts["fingerprint"])
+                alpn = ts.get("alpn")
+                if isinstance(alpn, list) and alpn:
+                    params["alpn"] = ",".join(str(a) for a in alpn if a)
+                if ts.get("allowInsecure"):
+                    params["allowInsecure"] = "1"
+
+        if network == "ws":
+            ws = stream.get("wsSettings")
+            if isinstance(ws, dict):
+                if ws.get("path"):
+                    params["path"] = str(ws["path"])
+                headers = ws.get("headers")
+                if isinstance(headers, dict) and headers.get("Host"):
+                    params["host"] = str(headers["Host"])
+                elif ws.get("host"):
+                    params["host"] = str(ws["host"])
+        elif network == "grpc":
+            grpc = stream.get("grpcSettings")
+            if isinstance(grpc, dict) and grpc.get("serviceName"):
+                params["serviceName"] = str(grpc["serviceName"])
+        elif network == "httpupgrade":
+            hu = stream.get("httpupgradeSettings")
+            if isinstance(hu, dict):
+                if hu.get("path"):
+                    params["path"] = str(hu["path"])
+                if hu.get("host"):
+                    params["host"] = str(hu["host"])
+        elif network in ("xhttp", "splithttp"):
+            xh = stream.get("xhttpSettings") or stream.get("splithttpSettings")
+            if isinstance(xh, dict):
+                if xh.get("path"):
+                    params["path"] = str(xh["path"])
+                if xh.get("host"):
+                    params["host"] = str(xh["host"])
+                if xh.get("mode"):
+                    params["mode"] = str(xh["mode"])
+
+    host_part = f"[{address}]" if ":" in address and not address.startswith("[") else address
+    query = urlencode(params)
+    label = remarks or str(outbound.get("tag") or "").strip()
+    frag = f"#{quote(label, safe='')}" if label else ""
+    link = f"vless://{quote(uid, safe='')}@{host_part}:{port}"
+    if query:
+        link = f"{link}?{query}"
+    return label, f"{link}{frag}"
+
+
+def _parse_xray_json(text: str) -> Optional[List[Server]]:
+    if not (text.startswith("{") or text.startswith("[")):
+        return None
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return None
+    configs: List[Dict[str, Any]] = []
+    if isinstance(parsed, dict):
+        configs = [parsed]
+    elif isinstance(parsed, list):
+        configs = [item for item in parsed if isinstance(item, dict)]
+    else:
+        return None
+
+    servers: List[Server] = []
+    used: Set[str] = set()
+    for cfg in configs:
+        remarks = str(cfg.get("remarks") or "").strip()
+        outbounds = cfg.get("outbounds")
+        if not isinstance(outbounds, list):
+            continue
+        for outbound in outbounds:
+            if not isinstance(outbound, dict):
+                continue
+            converted = _xray_outbound_to_vless(outbound, remarks)
+            if converted is None:
+                continue
+            raw_name, link = converted
+            servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=link))
+            break
+    if not servers:
+        raise ConfigImportError("В подписке нет серверов VLESS")
+    return servers
+
+
 def parse_subscription(body: str) -> List[Server]:
-    """Share links from a subscription body (base64 or plain, one per line).
-    Unsupported schemes are skipped."""
-    text = body.strip()
-    if not re.match(r"^[a-z0-9]+://", text):
+    """Share links from a subscription body (base64, plain, or Xray JSON).
+    Unsupported schemes are skipped and duplicate server names are disambiguated."""
+    text = body.lstrip("\ufeff").strip()
+    if not text:
+        raise ConfigImportError("Подписка пустая")
+
+    xray_servers = _parse_xray_json(text)
+    if xray_servers is not None:
+        return xray_servers
+
+    if not _has_plain_links(text):
         # Panels use either the standard or the URL-safe alphabet.
-        compact = re.sub(r"\s+", "", text).replace("-", "+").replace("_", "/")
+        compact = re.sub(r"\s+", "", text).replace("-", "+").replace("_", "/").rstrip("=")
         try:
             text = base64.b64decode(compact + "=" * (-len(compact) % 4), validate=True).decode("utf-8")
         except (binascii.Error, ValueError, UnicodeDecodeError):
             raise ConfigImportError("Подписка не в формате v2ray (ожидался список ссылок или base64)")
+        text = text.lstrip("\ufeff").strip()
+        xray_decoded = _parse_xray_json(text)
+        if xray_decoded is not None:
+            return xray_decoded
+
     servers: List[Server] = []
+    used: Set[str] = set()
     for line in text.splitlines():
         line = line.strip()
         if line.lower().startswith(SUPPORTED_SCHEMES):
-            name = unquote(line.split("#", 1)[1]).strip() if "#" in line else ""
-            servers.append(Server(name=name or f"Сервер {len(servers) + 1}", link=line))
+            raw_name = unquote(line.split("#", 1)[1]).strip() if "#" in line else ""
+            servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=line))
     if not servers:
         raise ConfigImportError("В подписке нет серверов VLESS")
     return servers
@@ -182,7 +364,7 @@ def curl_fetcher(runner: CommandRunner) -> Fetcher:
         if not is_subscription_url(url):
             raise ConfigImportError("Ссылка на подписку должна начинаться с http:// или https://")
         r = runner.run(["curl", "-sSfL", "--max-time", "15", "--max-filesize", str(defaults.MAX_IMPORT_BYTES),
-                        "-A", defaults.SUBSCRIPTION_USER_AGENT, url], timeout=20)
+                        "-A", defaults.SUBSCRIPTION_USER_AGENT, "--", url], timeout=20)
         if not r.ok:
             raise ConfigImportError(f"Не удалось скачать подписку: {r.stderr.strip() or f'curl rc={r.returncode}'}")
         return r.stdout

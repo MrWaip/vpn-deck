@@ -18,15 +18,48 @@ import threading
 import time
 import zipfile
 from typing import Callable, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import decky
 
 from . import defaults
-from .models import Json
+from .models import Json, OpResult
 from .runner import CommandRunner
 
-REQUIRED_FILES = ("plugin.json", "main.py", "dist/index.js", "bin/awg-quick")
+REQUIRED_FILES = (
+    "plugin.json",
+    "package.json",
+    "main.py",
+    "dist/index.js",
+    "py_modules/vpn_deck/__init__.py",
+    "bin/awg-quick",
+    "bin/awg",
+    "bin/amneziawg-go",
+    "bin/sing-box",
+)
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+ALLOWED_RELEASE_HOSTS = (
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+)
+
+
+def _validate_download_url(url: str, releases_api_url: str) -> None:
+    stripped = url.strip()
+    if not stripped or stripped.startswith("-") or any(ch.isspace() for ch in stripped):
+        raise ValueError("Некорректный URL загрузки обновления")
+    parsed = urlsplit(stripped)
+    api_parsed = urlsplit(releases_api_url)
+    allowed_schemes = ("https", "http") if api_parsed.scheme == "http" else ("https",)
+    if parsed.scheme not in allowed_schemes or not parsed.hostname:
+        raise ValueError("Небезопасный URL загрузки обновления")
+    if releases_api_url == defaults.UPDATE_RELEASES_API_URL:
+        host = parsed.hostname.lower()
+        if host not in ALLOWED_RELEASE_HOSTS:
+            raise ValueError(f"Недоверенный хост загрузки обновления: {host}")
+        if host == "github.com" and not parsed.path.lower().startswith("/mrwaip/vpn-deck/"):
+            raise ValueError("URL обновления не принадлежит репозиторию MrWaip/vpn-deck")
 
 
 def parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
@@ -81,7 +114,7 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
 
     try:
         zf = zipfile.ZipFile(zip_path, "r")
-    except zipfile.BadZipFile as e:
+    except (zipfile.BadZipFile, OSError) as e:
         raise ValueError(f"Повреждённый ZIP-архив: {e}")
 
     with zf:
@@ -91,6 +124,7 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
 
         prefix = _common_root_prefix([i.filename for i in infos])
         extracted_rel: set[str] = set()
+        total_written = 0
 
         for info in infos:
             raw_name = info.filename
@@ -117,8 +151,18 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
                 continue
 
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with zf.open(info, "r") as src, open(dest, "wb") as dst:
-                shutil.copyfileobj(src, dst)
+            try:
+                with zf.open(info, "r") as src, open(dest, "wb") as dst:
+                    while True:
+                        chunk = src.read(65536)
+                        if not chunk:
+                            break
+                        total_written += len(chunk)
+                        if total_written > defaults.UPDATE_MAX_UNPACKED_BYTES:
+                            raise ValueError("Распакованный архив превышает допустимый размер")
+                        dst.write(chunk)
+            except (zipfile.BadZipFile, RuntimeError, OSError) as e:
+                raise ValueError(f"Ошибка распаковки архива: {e}")
             extracted_rel.add(rel)
 
             # Preserve executable bit from zip metadata or for bundled binaries.
@@ -146,23 +190,39 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
 
 
 def replace_plugin_dir(staging_dir: str, target_dir: str) -> None:
-    """Replaces `target_dir` with `staging_dir`, rolling back on failure."""
-    parent = os.path.dirname(os.path.abspath(target_dir))
-    backup_dir = os.path.join(parent, f".{os.path.basename(target_dir)}.bak.{int(time.time())}")
-    moved_old = False
+    """Replaces `target_dir` with `staging_dir` via same-FS atomic rename, rolling back on failure."""
+    abs_target = os.path.abspath(target_dir)
+    parent = os.path.dirname(abs_target)
+    base = os.path.basename(abs_target)
+    stamp = f"{int(time.time())}.{os.getpid()}"
+    prepared_dir = os.path.join(parent, f".{base}.new.{stamp}")
+    backup_dir = os.path.join(parent, f".{base}.bak.{stamp}")
+
+    # Stage fully onto the target filesystem BEFORE touching target_dir so the
+    # swap itself is pure same-FS rename(2) and a copy failure never touches target_dir.
     try:
-        if os.path.exists(target_dir):
-            os.rename(target_dir, backup_dir)
-            moved_old = True
         try:
-            os.rename(staging_dir, target_dir)
+            os.rename(staging_dir, prepared_dir)
         except OSError:
-            shutil.copytree(staging_dir, target_dir)
+            shutil.copytree(staging_dir, prepared_dir)
             shutil.rmtree(staging_dir, ignore_errors=True)
     except Exception:
-        if moved_old and os.path.exists(backup_dir) and not os.path.exists(target_dir):
+        shutil.rmtree(prepared_dir, ignore_errors=True)
+        raise
+
+    moved_old = False
+    try:
+        if os.path.exists(abs_target):
+            os.rename(abs_target, backup_dir)
+            moved_old = True
+        os.rename(prepared_dir, abs_target)
+    except Exception:
+        shutil.rmtree(prepared_dir, ignore_errors=True)
+        if moved_old and os.path.exists(backup_dir):
+            if os.path.exists(abs_target):
+                shutil.rmtree(abs_target, ignore_errors=True)
             try:
-                os.rename(backup_dir, target_dir)
+                os.rename(backup_dir, abs_target)
             except OSError as rollback_err:
                 decky.logger.error(f"Rollback failed: {rollback_err}")
         raise
@@ -197,6 +257,7 @@ class PluginUpdater:
         self.restart_fn = restart_fn or self._default_restart
         self.clock = clock
         self._lock = threading.Lock()
+        self._install_lock = threading.Lock()
         self._cached: Optional[Json] = None
         self._cached_at: float = 0.0
 
@@ -227,6 +288,7 @@ class PluginUpdater:
                 "Accept: application/vnd.github+json",
                 "-A",
                 f"vpn-deck/{current}",
+                "--",
                 self.releases_api_url,
             ],
             timeout=20,
@@ -250,6 +312,18 @@ class PluginUpdater:
             return {
                 "success": False,
                 "error": f"Некорректный ответ GitHub API: {e}",
+                "current_version": current,
+                "latest_version": None,
+                "update_available": False,
+                "download_url": None,
+                "release_url": None,
+                "notes": "",
+                "checked_at": now,
+            }
+        if not isinstance(release, dict):
+            return {
+                "success": False,
+                "error": "Некорректный ответ GitHub API: ожидался JSON-объект",
                 "current_version": current,
                 "latest_version": None,
                 "update_available": False,
@@ -295,7 +369,24 @@ class PluginUpdater:
     def install(
         self,
         download_url: Optional[str] = None,
-        stop_vpn_fn: Optional[Callable[[], None]] = None,
+        stop_vpn_fn: Optional[Callable[[], Optional[OpResult]]] = None,
+    ) -> Json:
+        if not self._install_lock.acquire(blocking=False):
+            return {
+                "success": False,
+                "error": "Обновление уже выполняется",
+                "version": None,
+                "restarting": False,
+            }
+        try:
+            return self._install_locked(download_url=download_url, stop_vpn_fn=stop_vpn_fn)
+        finally:
+            self._install_lock.release()
+
+    def _install_locked(
+        self,
+        download_url: Optional[str] = None,
+        stop_vpn_fn: Optional[Callable[[], Optional[OpResult]]] = None,
     ) -> Json:
         target_version: Optional[str] = None
         url = download_url
@@ -313,6 +404,11 @@ class PluginUpdater:
             url = str(info["download_url"])
             target_version = str(info["latest_version"]) if info["latest_version"] else None
 
+        try:
+            _validate_download_url(url, self.releases_api_url)
+        except ValueError as e:
+            return {"success": False, "error": str(e), "version": target_version, "restarting": False}
+
         parent = os.path.dirname(os.path.abspath(self.plugin_dir))
         work_root = tempfile.mkdtemp(prefix=".vpn-deck-update-", dir=parent if os.access(parent, os.W_OK) else None)
         zip_path = os.path.join(work_root, "vpn-deck.zip")
@@ -328,6 +424,7 @@ class PluginUpdater:
                     str(defaults.UPDATE_MAX_ZIP_BYTES),
                     "-o",
                     zip_path,
+                    "--",
                     url,
                 ],
                 timeout=130,
@@ -345,14 +442,40 @@ class PluginUpdater:
             except ValueError as e:
                 return {"success": False, "error": str(e), "version": target_version, "restarting": False}
 
-            installed_version = read_current_version(staging_dir) or target_version
+            detected_version = read_current_version(staging_dir)
+            if target_version and parse_version(detected_version) != parse_version(target_version):
+                return {
+                    "success": False,
+                    "error": f"Версия архива ({detected_version}) не совпадает с релизом ({target_version})",
+                    "version": target_version,
+                    "restarting": False,
+                }
+            installed_version = target_version if (detected_version == "0.0.0" and target_version) else detected_version
 
             # Archive is downloaded and verified; now stop active VPN cleanly before swapping binaries.
             if stop_vpn_fn is not None:
-                stop_vpn_fn()
+                try:
+                    stop_res = stop_vpn_fn()
+                except Exception as e:
+                    return {
+                        "success": False,
+                        "error": f"Не удалось остановить активный VPN перед обновлением: {e}",
+                        "version": target_version,
+                        "restarting": False,
+                    }
+                if isinstance(stop_res, OpResult) and not stop_res.success:
+                    return {
+                        "success": False,
+                        "error": f"Не удалось остановить активный VPN перед обновлением: {stop_res.error}",
+                        "version": target_version,
+                        "restarting": False,
+                    }
 
-            replace_plugin_dir(staging_dir, self.plugin_dir)
-            _ensure_bin_executable(self.plugin_dir)
+            try:
+                replace_plugin_dir(staging_dir, self.plugin_dir)
+                _ensure_bin_executable(self.plugin_dir)
+            except Exception as e:
+                return {"success": False, "error": f"Не удалось установить обновление: {e}", "version": target_version, "restarting": False}
 
             with self._lock:
                 self._cached = None

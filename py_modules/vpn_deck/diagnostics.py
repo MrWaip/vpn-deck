@@ -35,7 +35,7 @@ class Diagnostics:
         self.runner: CommandRunner = runner or SubprocessRunner()
 
     def check(self, targets: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
-        probes = targets if targets else DEFAULT_TARGETS
+        probes = DEFAULT_TARGETS if targets is None else targets
         if not probes:
             return []
         with ThreadPoolExecutor(max_workers=len(probes)) as pool:
@@ -43,16 +43,25 @@ class Diagnostics:
 
     def _probe(self, t: Dict[str, Any]) -> Dict[str, Any]:
         kind = t.get("kind")
-        name = t.get("name") or t.get("host") or t.get("url") or "?"
+        name = str(t.get("name") or t.get("host") or t.get("url") or "?")
         if kind == "ping":
-            return self._ping(name, t["host"])
+            host = t.get("host")
+            if not isinstance(host, str) or not host:
+                return {"name": name, "kind": "ping", "target": "", "ok": False, "detail": "missing host", "latency_ms": None}
+            return self._ping(name, host)
         if kind == "http":
-            return self._http(name, t["url"])
+            url = t.get("url")
+            if not isinstance(url, str) or not url:
+                return {"name": name, "kind": "http", "target": "", "ok": False, "detail": "missing url", "latency_ms": None}
+            return self._http(name, url)
         if kind == "trace":
-            return self._trace(name, t["url"])
+            url = t.get("url")
+            if not isinstance(url, str) or not url:
+                return {"name": name, "kind": "trace", "target": "", "ok": False, "detail": "missing url", "latency_ms": None}
+            return self._trace(name, url)
         return {
             "name": name,
-            "kind": kind or "unknown",
+            "kind": str(kind or "unknown"),
             "ok": False,
             "detail": f"unknown kind: {kind}",
             "target": "",
@@ -60,7 +69,7 @@ class Diagnostics:
         }
 
     def _ping(self, name: str, host: str) -> Dict[str, Any]:
-        r = self.runner.run(["ping", "-c", "3", "-W", "2", "-n", host], timeout=12)
+        r = self.runner.run(["ping", "-c", "3", "-W", "2", "-n", "--", host], timeout=12)
         if r.returncode == RC_TIMEOUT:
             return {"name": name, "kind": "ping", "target": host, "ok": False, "detail": "таймаут", "latency_ms": None}
         if r.returncode == RC_NOT_FOUND:
@@ -77,7 +86,7 @@ class Diagnostics:
     def _trace(self, name: str, url: str) -> Dict[str, Any]:
         """Cloudflare /cdn-cgi/trace: reachability plus the exit country."""
         r = self.runner.run(
-            ["curl", "-4", "-sS", "--connect-timeout", "4", "--max-time", "6", "-w", "\n%{time_starttransfer}", url],
+            ["curl", "-4", "-sS", "--connect-timeout", "4", "--max-time", "6", "-w", "\n%{time_starttransfer}", "--", url],
             timeout=10,
         )
         if r.returncode == RC_TIMEOUT:
@@ -124,6 +133,7 @@ class Diagnostics:
                 "--max-filesize",
                 "262144",
                 "-L",
+                "--",
                 url,
             ],
             timeout=10,
