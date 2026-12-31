@@ -26,11 +26,17 @@ TARGET_DIR="${PLUGINS_DIR}/vpn-deck"
 SUDO=""
 if [[ "$(id -u)" -ne 0 ]] && [[ ! -w "$PLUGINS_DIR" || ( -e "$TARGET_DIR" && ! -w "$TARGET_DIR" ) ]]; then
     if command -v sudo >/dev/null 2>&1; then
+        SUDO="sudo"
         if ! sudo -n true 2>/dev/null; then
             echo "==> Для установки в ${PLUGINS_DIR} нужен пароль администратора (sudo)."
             echo "    Если пароль ещё не задан на Steam Deck — выполните сначала: passwd"
+            # Read password from /dev/tty so `curl ... | bash` does not consume script stdin.
+            if [[ -r /dev/tty ]]; then
+                sudo -v </dev/tty
+            else
+                sudo -v
+            fi
         fi
-        SUDO="sudo"
     fi
 fi
 
@@ -61,7 +67,7 @@ fi
 echo "==> Установка в ${TARGET_DIR}..."
 $SUDO mkdir -p "$PLUGINS_DIR"
 $SUDO rm -rf "$TARGET_DIR"
-$SUDO cp -a "$SRC_DIR" "$TARGET_DIR"
+$SUDO cp -r "$SRC_DIR" "$TARGET_DIR"
 if [[ -d "$TARGET_DIR/bin" ]]; then
     $SUDO chmod +x "$TARGET_DIR"/bin/*
 fi
