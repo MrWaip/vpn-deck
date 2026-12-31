@@ -1485,7 +1485,7 @@ function Content() {
             onClick={() => showModal(<QrImportModal onSuccess={refreshConfigs} />)}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <FaQrcode /> Добавить с телефона / ПК (QR)
+              <FaQrcode /> Импорт по QR / с телефона
             </span>
           </ButtonItem>
         </PanelSectionRow>
@@ -1498,7 +1498,7 @@ function Content() {
               )
             }
           >
-            Импортировать вручную / файл
+            Вручную / из файла
           </ButtonItem>
         </PanelSectionRow>
         {configs.length > 0 && (
