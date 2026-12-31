@@ -1,52 +1,94 @@
 <div align="center">
-  <img src="assets/logo.png" alt="VPN Deck" width="88" height="88">
+  <img src="assets/logo.png" alt="VPN Deck — Steam Deck VPN plugin" width="88" height="88">
   <h1>VPN Deck</h1>
-  <p><strong>Paste a link. Pick a server. Flip the toggle.</strong></p>
-  <p>VPN right from Steam Deck Game Mode: AmneziaWG, VLESS (REALITY) and v2ray subscriptions.</p>
+  <p><strong>Scan QR. Pick fastest server. Flip the toggle.</strong></p>
+  <p>
+    Decky Loader VPN plugin for <strong>Steam Deck</strong>, <strong>SteamOS</strong>, <strong>Steam Machine</strong> &amp; <strong>Bazzite</strong>.<br>
+    <strong>VLESS (REALITY)</strong>, <strong>v2ray / Xray subscriptions</strong> with real speed ping, <strong>AmneziaWG</strong>, <strong>WireGuard</strong> &amp; <strong>sing-box</strong> — right inside Gaming Mode.
+  </p>
+  <p>
+    <a href="https://github.com/MrWaip/vpn-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MrWaip/vpn-deck?style=flat-square&color=1a9fff" alt="Latest release"></a>
+    <a href="https://github.com/MrWaip/vpn-deck/releases"><img src="https://img.shields.io/github/downloads/MrWaip/vpn-deck/total?style=flat-square&color=4ade80" alt="Downloads"></a>
+    <a href="https://github.com/MrWaip/vpn-deck/stargazers"><img src="https://img.shields.io/github/stars/MrWaip/vpn-deck?style=flat-square&color=fbbf24" alt="GitHub stars"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/MrWaip/vpn-deck?style=flat-square" alt="BSD-3-Clause License"></a>
+  </p>
   <p>
     <a href="#install"><strong>Install</strong></a>
+    · <a href="#features">Features</a>
     · <a href="#quick-start">Quick start</a>
-    · <a href="README.ru.md">Русский</a>
+    · <a href="#faq">FAQ</a>
+    · <a href="README.ru.md"><strong>Русский</strong></a>
   </p>
-  <img src="assets/screenshot.jpeg" alt="VPN Deck in the Steam Deck quick access menu" width="420">
+  <img src="assets/demo.gif" alt="VPN Deck demo: QR code config import, VLESS subscription speed ping and Gaming Mode toggle" width="760">
 </div>
+
+## Features
+
+- **QR Code & Short LAN Link Import** — scan a QR code from your phone (iOS / Android) or open a short local URL on your PC to send `vless://`, `vpn://`, v2ray subscription URLs, `.conf`, or sing-box `.json` directly to Steam Deck / Steam Machine over local Wi-Fi. No typing long links on a gamepad.
+- **VLESS Subscription Speed Ping & Sorting** — tests real end-to-end VLESS / REALITY tunnel latency (not just TCP port open), filters out broken nodes, sorts fastest servers to the top with clear speed labels, supports **⚡ Pick fastest**, **★ Favorites**, and remembers results across reboots.
+- **Built-in Updates & Auto-Update** — 1-click in-app updates directly from GitHub Releases (downloads before disconnecting VPN, preserves all configs & settings) plus an optional startup auto-update toggle.
+- **Full & Split Tunneling** — AmneziaWG (`vpn://` & `.conf`), WireGuard (`.conf`), VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), v2ray / Xray subscriptions (3x-ui, Marzban, Remnawave, Hiddify, v2rayN), and custom `sing-box` JSON configs.
+- **Resilient on SteamOS** — automatic reconnection after sleep, Wi-Fi/hotspot switching, router changes, and SteamOS updates (auto-repairs `/etc` symlinks).
+- **Live Status & Connectivity Diagnostics** — exit country & IP, live RX/TX speed, and instant reachability checks for Steam, YouTube, Discord, Twitch, and Cloudflare.
 
 ## Install
 
-Both ways need Decky's developer mode: Decky Loader → settings → **General** → **Developer mode**.
+Requires [Decky Loader](https://decky.xyz/). Pick whichever method is easiest:
 
-**From URL.** Decky Loader → settings → **Developer** → **Install Plugin from URL**, type in:
+### Option 1: 2-click Installer (Desktop Mode — easiest)
+1. Download **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** in Desktop Mode.
+2. Double-click it → wait for *"Готово!"* → return to Gaming Mode.
 
+### Option 2: One-line command (Desktop Mode Konsole / SSH)
+```bash
+curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
+```
+
+### Option 3: Directly in Gaming Mode (Decky Developer Mode)
+1. Decky Loader → Settings → **General** → enable **Developer mode**.
+2. **Developer** → **Install Plugin from URL** → enter:
 ```
 https://github.com/mrwaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
 
-**From a file.**
-
-1. Download `vpn-deck.zip` from [Releases](https://github.com/mrwaip/vpn-deck/releases/latest).
-2. Copy it to the Deck, e.g. with LocalSend into Downloads, or download it in Desktop Mode.
-3. Decky Loader → settings → **Developer** → **Install Plugin from ZIP File** → pick the file.
-
-Turn VPN off in the plugin before updating or removing it.
+Once installed, future updates happen in **1 click inside the plugin** (or automatically on boot if enabled in Settings).
 
 ## Quick start
 
-1. Open the plugin → **Import config**.
-2. Paste a link or pick a file:
-   - **AmneziaVPN** — export with **Protocol: AmneziaWG**, then:
-     - **Connection Format: For the AmneziaVPN app** → a `vpn://` link, paste it;
-     - **Connection Format: AmneziaWG native format** → a `.conf` file, pick it.
-   - **VLESS** — a `vless://` link or your provider's subscription URL.
-   - **sing-box** — a `.json` file.
-3. For a subscription, pick a server. You can change it later from the list.
-4. Flip the toggle next to the config.
+1. Open Quick Access Menu (`···`) → Decky → **VPN Deck**.
+2. Click **Import via QR** (works on the same local Wi-Fi network without VPN enabled):
+   - Scan the QR code with your phone or open the short link on your PC.
+   - Paste a link (`vless://`, subscription `https://...`, AmneziaVPN `vpn://`) or pick a file (`.conf`, `.txt`, `.json`).
+   - Click **Send** — the config appears immediately on your device.
+3. For a **VLESS subscription**, open **Server** → **Ping** → click **⚡ Pick fastest** (or pin favorite servers with ★).
+4. Flip the toggle next to your config.
 
-Tunnel up but nothing loads? Re-import the AWG config with **MTU 1280**.
+> **Tip (AmneziaWG):** If the tunnel connects but pages don't load, keep **MTU 1280** enabled during import.
+
+## Supported Protocols & Devices
+
+- **Protocols:** VLESS (REALITY, TLS, TCP, WebSocket, gRPC, HTTPUpgrade), v2ray / Xray subscriptions, AmneziaWG (AWG), AmneziaVPN `vpn://`, WireGuard `.conf`, custom `sing-box` JSON.
+- **Compatible panels & apps:** AmneziaVPN, 3x-ui, Marzban, Remnawave, Hiddify, v2rayN, Nekoray, standard WireGuard servers.
+- **Devices & OS:** Steam Deck (LCD & OLED), SteamOS, Steam Machine, Bazzite, ChimeraOS (any x86_64 Linux running Decky Loader).
+
+## FAQ
+
+**Does QR import send my VPN keys through any external server?**
+No. The plugin starts a temporary local HTTP server on your Steam Deck / Steam Machine only while the QR screen is open, protected by a random token. Traffic never leaves your local Wi-Fi network.
+
+**Why does QR import say "local Wi-Fi without VPN"?**
+If a full-tunnel VPN is active on your phone or Steam Deck, local LAN addresses (`192.168.x.x`) may be routed into the tunnel instead of your router. The QR screen detects an active VPN and offers a 1-click **Turn off VPN** button.
+
+**Will my configs disappear after a SteamOS update or plugin update?**
+No. Configs and settings are stored outside the plugin directory and outside `/etc`, and AWG symlinks are automatically repaired on startup.
+
+**How does VLESS subscription pinging work?**
+It spins up a temporary local `sing-box` instance (no TUN / no routing changes) and measures real end-to-end HTTP 204 round-trip latency through each VLESS server in parallel, catching both dead ports and broken UUID / REALITY configs.
 
 ## Disclaimer
 
-**Limitation of liability:** this plugin is a technical tool for managing network configurations (AmneziaWG, VLESS). Use it at your own risk. You are solely responsible for compliance with the laws of your country or region. The developer does not encourage any violation of laws and is not responsible for how or why the plugin is used.
+**Limitation of liability:** this plugin is a technical tool for managing network configurations (AmneziaWG, WireGuard, VLESS, sing-box). Use it at your own risk. You are solely responsible for compliance with the laws of your country or region. The developer does not encourage any violation of laws and is not responsible for how or why the plugin is used.
 
-This plugin was developed purely out of enthusiasm, in spare time. If you encounter issues, please open a detailed issue on [GitHub](https://github.com/mrwaip/vpn-deck/issues): describe the steps to reproduce, plugin and system version, and attach logs if necessary.
+Developed in spare time on enthusiasm. If you encounter an issue, open a detailed report on [GitHub Issues](https://github.com/MrWaip/vpn-deck/issues) with steps to reproduce, plugin version, and SteamOS version.
 
-<sub>BSD-3-Clause · AmneziaWG and sing-box are bundled under their own licenses.</sub>
+<sub>BSD-3-Clause · AmneziaWG and sing-box are bundled under their respective licenses.</sub>

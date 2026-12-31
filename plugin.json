@@ -7,12 +7,16 @@
   "api_version": 1,
   "publish": {
     "tags": [
-      "amnezia",
-      "root",
+      "vpn",
+      "vless",
+      "reality",
       "amneziawg",
-      "vpn"
+      "wireguard",
+      "sing-box",
+      "v2ray",
+      "root"
     ],
-    "description": "AmneziaWG VPN toggle for Decky Loader",
-    "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
+    "description": "VPN in Steam Deck & SteamOS Gaming Mode: VLESS (REALITY), v2ray subscriptions with speed ping, AmneziaWG, WireGuard, sing-box and QR import",
+    "image": "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png"
   }
 }

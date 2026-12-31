@@ -1,7 +1,7 @@
 {
   "name": "vpn-deck",
   "version": "3.1.0",
-  "description": "AmneziaWG VPN toggle for Decky Loader",
+  "description": "VPN plugin for Steam Deck & SteamOS (Decky Loader) — VLESS REALITY, v2ray subscriptions with speed ping, AmneziaWG, WireGuard, sing-box & QR import",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
@@ -18,12 +18,23 @@
   },
   "keywords": [
     "decky",
-    "plugin",
+    "decky-loader",
+    "decky-plugin",
     "steam-deck",
-    "deck",
+    "steamdeck",
+    "steamos",
+    "steam-machine",
+    "bazzite",
     "vpn",
+    "vless",
+    "reality",
     "amnezia",
-    "amneziawg"
+    "amneziawg",
+    "wireguard",
+    "sing-box",
+    "v2ray",
+    "xray",
+    "qr-code"
   ],
   "author": "mrwaip",
   "license": "BSD-3-Clause",
