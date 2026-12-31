@@ -1,0 +1,96 @@
+<svg viewBox="0 0 760 510" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <linearGradient id="top" x2="0.8" y2="0.9">
+      <stop stop-color="#808184"/><stop offset="1" stop-color="#414348"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".95" y2=".6">
+      <stop stop-color="#414147"/><stop offset=".55" stop-color="#26262b"/><stop offset="1" stop-color="#17171a"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#747579"/><stop offset=".08" stop-color="#38383c"/><stop offset=".8" stop-color="#27272b"/><stop offset="1" stop-color="#131317"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#692841"/><stop offset=".34" stop-color="#fd5723"/><stop offset=".68" stop-color="#ffad58"/><stop offset="1" stop-color="#ff5316"/>
+    </linearGradient>
+    <radialGradient id="stick" cx=".35" cy=".18" r=".83">
+      <stop stop-color="#55565a"/><stop offset=".7" stop-color="#26272b"/><stop offset=".94" stop-color="#15161b"/><stop offset="1" stop-color="#39393d"/>
+    </radialGradient>
+    <pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#060607"/></pattern>
+    <pattern id="vents" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="3" height="5" rx="1" fill="#070708"/></pattern>
+    <filter id="blur" x="-35%" y="-85%" width="180%" height="290%"><feGaussianBlur stdDeviation="15"/></filter>
+    <g id="joystick">
+      <circle r="33" fill="#141418" stroke="#525259" stroke-width="2"/>
+      <circle r="28" fill="#0b0b0e"/>
+      <circle cy="-4" r="23" fill="url(#stick)" stroke="#101016" stroke-width="2"/>
+      <circle cy="-5" r="16" stroke="#515257" stroke-width="1.6" fill="#222328"/>
+    </g>
+    <g id="pad">
+      <rect x="-32" y="-32" width="64" height="64" rx="9" stroke="#141418" stroke-width="3" fill="#303036"/>
+      <path d="M-20 45h40m-40 5h40m-40 5h40m-40 5h40" stroke="#111115" stroke-width="2.8" stroke-linecap="round"/>
+    </g>
+    <g id="button"><circle cy="2" r="12" fill="#070709"/><circle r="11" fill="url(#stick)" stroke="#16171a"/></g>
+  </defs>
+  <!-- Steam Machine -->
+  <ellipse cx="507" cy="328" rx="200" ry="38" filter="url(#blur)" fill="#161010" opacity=".34"/>
+  <path d="M388 68 471 22Q476 19 485 20L711 53Q724 55 723 66L722 280Q722 289 715 294L632 353Q627 358 614 356L389 310Z" fill="#202024"/>
+  <path d="M386 69 472 22Q477 19 487 21L712 53Q721 54 721 59L629 112Z" fill="url(#top)"/>
+  <path d="M633 109 721 59 721 283Q721 289 716 292L628 354Z" fill="url(#face)"/>
+  <path d="M644 120 711 80V264L644 311Z" fill="url(#dots)"/>
+  <g transform="matrix(1 .166 0 1 381 68)">
+    <rect width="253" height="248" rx="10" fill="url(#face)" stroke="#474749" stroke-width="2"/>
+    <rect x="4" y="5" width="245" height="203" rx="6" fill="url(#face)"/>
+    <path d="M5 210H247" stroke="#111" stroke-width="4"/>
+    <path d="M14 210H236" stroke="#ff6022" stroke-width="2"/>
+    <circle cx="226" cy="228" r="9" fill="#151519" stroke="#49494b"/>
+    <rect x="156" y="223" width="19" height="8" rx="1" fill="#0e0e0f"/>
+    <rect x="183" y="223" width="19" height="8" rx="1" fill="#0e0e0f"/>
+  </g>
+  <!-- Steam Deck -->
+  <g transform="translate(21 230) rotate(-10) skewX(2) scale(.93)">
+    <rect x="23" y="90" width="650" height="215" rx="78" filter="url(#blur)" opacity=".34"/>
+    <path d="M18 45Q20 4 62 1H642Q687 1 692 45V222Q690 285 621 289L590 276H105L74 289Q16 285 11 222Z" fill="#111114"/>
+    <rect x="22" y="-3" width="108" height="52" rx="28" fill="#19191d"/>
+    <rect x="560" y="-3" width="108" height="52" rx="28" fill="#19191d"/>
+    <rect x="248" y="-2" width="96" height="9" rx="3" fill="url(#vents)"/>
+    <rect x="508" y="-3" width="26" height="8" rx="3" fill="#fb541f"/>
+    <rect x="0" y="4" width="690" height="268" rx="64" fill="url(#rim)" stroke="#333338" stroke-width="2"/>
+    <rect x="110" y="5" width="470" height="266" rx="5" fill="#212126"/>
+    <rect x="136" y="8" width="418" height="260" rx="8" fill="#0a0a0d" stroke="#0f0f12" stroke-width="2"/>
+    <svg x="155" y="19" width="380" height="238" viewBox="0 0 380 238">
+      <rect width="380" height="238" fill="url(#sky)"/>
+      <circle cx="97" cy="100" r="52" fill="#ffe5aa"/>
+      <path d="M0 81 46 109 65 103 104 131 166 82 182 91 214 66 242 120V238H0Z" fill="#d34929"/>
+      <path d="M0 103 31 130 61 125 96 151 139 123 161 125 183 103 217 98V238H0Z" fill="#852c32"/>
+      <path d="M0 143Q59 138 106 174L215 120V238H0Z" fill="#4a2233"/>
+      <path d="M0 180 65 204 117 199 174 163 212 162V238H0Z" fill="#251a28"/>
+      <rect x="193" width="187" height="238" fill="#101620" fill-opacity=".98"/>
+      <g font-family="Arial,sans-serif" fill="#fff">
+        <text x="209" y="30" font-size="16" font-weight="700">VPN Deck</text>
+        <text x="209" y="55" font-size="9" fill="#adb9c7" letter-spacing="1">VPN CONFIGS</text>
+        <rect x="201" y="64" width="171" height="41" rx="3" fill="#343a44"/>
+        <text x="210" y="81" font-size="12">orbit</text>
+        <text x="210" y="95" font-size="9" fill="#bbc3d2">Subscription</text>
+        <rect x="334" y="76" width="30" height="16" rx="8" fill="#209eff"/><circle cx="356" cy="84" r="7" fill="#fff"/>
+        <text x="209" y="126" font-size="12">Server</text>
+        <text x="209" y="141" font-size="10" fill="#b9c9d6">VLESS TCP</text>
+        <text x="353" y="137" font-size="17">›</text>
+        <path d="M209 152H363" stroke="#303744"/>
+        <g fill="#333941"><rect x="209" y="164" width="155" height="25" rx="2"/><rect x="209" y="197" width="155" height="25" rx="2"/></g>
+        <g text-anchor="middle" font-size="11"><text x="286" y="181">Import via QR</text><text x="286" y="214">Manual / From File</text></g>
+      </g>
+    </svg>
+    <use xlink:href="#joystick" x="95" y="85"/><use xlink:href="#joystick" x="595" y="85"/>
+    <use xlink:href="#pad" x="90" y="168"/><use xlink:href="#pad" x="600" y="168"/>
+    <path d="M26 27H44V44H61V62H44V79H26V62H9V44H26Z" fill="#16161a" stroke="#09090b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M26 27H44M9 44H26M44 44H61" stroke="#525256" stroke-width="2"/>
+    <use xlink:href="#button" x="653" y="32"/><use xlink:href="#button" x="631" y="54"/>
+    <use xlink:href="#button" x="675" y="54"/><use xlink:href="#button" x="653" y="76"/>
+    <g fill="#e6e5e2" font-family="Arial,sans-serif" font-size="11" font-weight="bold" text-anchor="middle">
+      <text x="653" y="36">Y</text><text x="631" y="58">X</text><text x="675" y="58">B</text><text x="653" y="80">A</text>
+      <rect x="61" y="238" width="56" height="18" rx="10" fill="#19191e"/><text x="89" y="251" font-size="9">STEAM</text>
+      <rect x="573" y="238" width="56" height="18" rx="10" fill="#19191e"/><text x="601" y="251" letter-spacing="3">•••</text>
+    </g>
+    <rect x="91" y="18" width="27" height="17" rx="8" fill="#151518"/><rect x="572" y="18" width="27" height="17" rx="8" fill="#151518"/>
+    <path d="M101 24h7v5h-7zM580 23h10m-10 3h10m-10 3h10" stroke="#aeaeae" fill="none"/>
+  </g>
+</svg>

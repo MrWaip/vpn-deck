@@ -196,23 +196,14 @@ test.describe("Landing Pages (EN & RU)", () => {
       const consoleErrors: string[] = [];
       page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-      // Serve local repo assets in place of raw.githubusercontent.com/main so pre-merge & offline CI stay green.
-      const assetsDir = path.resolve(HERE, "../../assets");
-      await page.route("https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/**", async (route) => {
-        const filename = path.basename(new URL(route.request().url()).pathname);
-        const filePath = path.join(assetsDir, filename);
-        if (!fs.existsSync(filePath)) {
-          await route.fulfill({ status: 404 });
-          return;
-        }
-        const ext = path.extname(filename).toLowerCase();
-        const contentType =
-          ext === ".mp4" ? "video/mp4" : ext === ".gif" ? "image/gif" : ext === ".jpg" ? "image/jpeg" : "image/png";
-        await route.fulfill({ status: 200, contentType, body: fs.readFileSync(filePath) });
-      });
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const hasH264 = await page.evaluate(() =>
+        Boolean(document.createElement("video").canPlayType('video/mp4; codecs="avc1.42E01E"')),
+      );
 
       for (const viewport of [
         { width: 1280, height: 800 },
+        { width: 320, height: 660 },
         { width: 390, height: 844 },
       ]) {
         await page.setViewportSize(viewport);
@@ -231,8 +222,24 @@ test.describe("Landing Pages (EN & RU)", () => {
         await expect(page.locator(".lead")).toContainText("VLESS");
         await expect(page.locator(".lead")).toContainText("Hysteria2");
         await expect(page.locator(".disclaimer")).toContainText(variant.disclaimerText);
-        await expect(page.locator("video#demoVideo")).toHaveAttribute("controls", "");
-        await expect(page.locator("video#installVideo")).toHaveAttribute("controls", "");
+        if (hasH264) {
+          await expect(page.locator("#installVideo")).toHaveAttribute("controls", "");
+          await expect(page.locator("#installVideo")).toHaveAttribute("src", /konsole\.mp4$/);
+          await expect(page.locator("#installVideo track[default]")).toHaveAttribute("srclang", variant.name.toLowerCase());
+          await page.locator(".play").click();
+          const player = page.locator("dialog");
+          await expect(player).toBeVisible();
+          for (const [index, id] of ["demo", "machine", "phone"].entries()) {
+            await player.locator("select").selectOption({ index });
+            const clip = player.locator("#" + id + "Video");
+            await expect(clip).toBeVisible();
+            await expect(clip).toHaveAttribute("controls", "");
+            await expect.poll(() => clip.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+          }
+          await page.keyboard.press("Escape");
+          await expect(player).not.toBeVisible();
+          await expect(player.locator("#phoneVideo")).toHaveJSProperty("paused", true);
+        }
         await expect(page.locator('a[href*="decky.xyz"]')).toHaveCount(0);
       }
 
@@ -241,13 +248,21 @@ test.describe("Landing Pages (EN & RU)", () => {
       await copyBtn.click();
       await expect(copyBtn).toHaveText(variant.copyDone);
 
-      // Verify MP4 load failure gracefully falls back to GIF for both demo and install videos.
-      await page.route("https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/*.mp4", (route) =>
-        route.fulfill({ status: 404 }),
-      );
-      await page.goto(`${harness.docs_url}${variant.path}`);
-      await expect(page.locator("img.demo").first()).toHaveAttribute("src", /demo\.gif$/);
-      await expect(page.locator("img.demo").nth(1)).toHaveAttribute("src", /install-demo\.gif$/);
+      const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+      const command = await clipboard();
+      expect(command).toMatch(/^curl -fsSL https:\/\/raw\.githubusercontent\.com\/MrWaip\/vpn-deck\/[a-f0-9]{40}\/install\.sh \| bash$/);
+      await page.locator('[aria-controls="decky"]').click();
+      await expect(page.locator("#desktop")).toBeHidden();
+      await page.locator(".zip-box button").click();
+      await expect.poll(clipboard).toBe("https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip");
+
+      await page.route("**/media/*.mp4", (route) => route.fulfill({ status: 404 }));
+      await page.goto(harness.docs_url + variant.path);
+      await expect(page.locator("#desktop img.demo")).toHaveAttribute("src", /konsole\.gif$/);
+      await page.locator(".play").click();
+      await expect(page.locator("dialog img.demo:visible")).toHaveAttribute("src", /demo\.gif$/);
+      await page.locator("dialog select").selectOption({ index: 1 });
+      await expect(page.locator("dialog img.demo:visible")).toHaveAttribute("src", /machine\.gif$/);
       expect(consoleErrors).toEqual([]);
     });
   }

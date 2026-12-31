@@ -19,10 +19,15 @@
     · <a href="#faq">FAQ</a>
     · <a href="README.ru.md"><strong>Русский</strong></a>
   </p>
-  <img src="assets/demo.gif" alt="VPN Deck demo: QR code config import, VLESS subscription latency ping, and Gaming Mode toggle" width="760">
+  <p>QR import and connection on a test network · <a href="docs/media/demo.mp4">Steam Deck OLED</a> · <a href="docs/media/machine.mp4">Steam Machine</a> · <a href="docs/media/phone.mp4">Mobile form</a></p>
+  <img src="docs/media/demo.gif" alt="VPN Deck demo: QR code config import, VLESS subscription latency ping, and Gaming Mode toggle" width="760">
 </div>
 
+QR scanning and the mobile form are shown in an emulator. Uncut recordings · [Steam Deck OLED](docs/media/deck-uncut.mp4) · [Steam Machine](docs/media/machine-uncut.mp4)
+
 ## Features
+
+> This page describes the development branch. Both installers fetch the latest public release. Version 3.1.0 uses manual import. QR import, latency tests and Hysteria2 are shown in preview.
 
 - **QR Code & Short LAN Link Import** — scan a QR code from your phone (iOS / Android) or open a short local URL on your PC to send `vless://`, AmneziaVPN `vpn://`, v2ray subscription URLs, `.conf`, or sing-box `.json` over local Wi-Fi. No typing long keys on a gamepad.
 - **VLESS Subscription Latency Ping & Sorting** — measures real end-to-end VLESS / REALITY tunnel latency on demand (not just TCP port open), marks unreachable nodes at the bottom, sorts fastest servers to the top with clear labels, supports **⚡ Pick fastest**, **★ Favorites**, and remembers your last check across reboots.
@@ -33,34 +38,45 @@
 
 ## Install
 
-> **Don't have Decky Loader yet?** Install it first from [GitHub](https://github.com/SteamDeckHomebrew/decky-loader#installation) — it lets plugins run inside Steam Gaming Mode.
+Open Quick Access (**···** on Deck) and look for the plug icon. If it’s missing, [install Decky Loader first](https://github.com/SteamDeckHomebrew/decky-loader#installation).
 
-### Option 1: One command in Desktop Mode (fastest)
-1. Press the **STEAM** button → **Power** → **Switch to Desktop**.
-2. Open the bottom-left menu → **System** → **Konsole** (terminal).
-3. Paste this command and press **Enter**:
+### Desktop Mode
+
+1. Open the **Steam** menu on the Deck or controller. Choose **Power → Switch to Desktop**.
+2. On the console, open [the installation page](https://mrwaip.github.io/vpn-deck/#install) in a browser and click **Copy command**. If you already have this README open on the console, use the copy icon on the code block below instead. No typing required. The [installer](https://github.com/MrWaip/vpn-deck/blob/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh) downloads the latest release and restarts Decky.
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh | bash
 ```
-4. Enter your Steam Deck password if asked *(if you never set one, run `passwd` first)*.
-5. Double-click **Return to Gaming Mode** on the desktop. Find **VPN Deck** under `···` → **Decky (plug icon)**.
 
-<p align="center">
-  <img src="assets/install-demo.gif" alt="VPN Deck 1-command installation walkthrough on Steam Deck" width="760">
-</p>
+3. In the bottom-left menu, search for **Konsole**. On Deck, wait for Steam to start, focus the search field and press **Steam + X** for the keyboard.
+4. Right-click inside Konsole (left trigger on Deck) → **Paste**, or press **Ctrl + Shift + V**, then **Enter**.
+5. If asked, enter your **local SteamOS password**. Typing is hidden. To set a password first, run `passwd`, enter the new password twice and repeat the install command. Keep your Steam account password private.
+6. After **Done!**, double-click **Return to Gaming Mode**. Open Quick Access → Decky → **vpn-deck**. If Decky failed to restart, reboot SteamOS.
 
-### Option 2: No terminal — directly in Gaming Mode
-1. Press the **`···`** button on your Steam Deck → **Decky (plug icon)** → **Settings (gear icon)**.
-2. Open **General** → enable **Developer mode**.
-3. Open **Developer** → **Install Plugin from URL**.
-4. Paste this URL and click **Install**:
+[Watch the installation from copying the command to completion on Steam Machine](docs/media/install-demo.mp4) · Isolated install from a local copy of the release ZIP with Decky restart disabled.
+
+![Open Konsole, paste the command and wait for Done](docs/media/install-demo.gif)
+
+### Gaming Mode
+
+1. Go to Quick Access → **Decky → ⚙ → General**. Scroll down and enable **Developer mode** in Decky.
+2. Under **Developer → Install Plugin from URL**, paste the following address.
+
+
 ```
 https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
 
-Once installed, future updates work in **1 click inside the plugin** (or automatically on boot if enabled in Settings).
+3. Press **Install** and read the third-party warning. If you trust the source, press **Continue** and confirm the installation. Open Decky → **vpn-deck**.
+
+[Watch the steps through the confirmation screen on Steam Deck OLED](docs/media/decky.mp4).
+
+If you cannot paste a link, [download the ZIP](https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip) to Downloads in Desktop Mode. Back in the Developer tab, choose **Browse** next to ZIP and select the archive without extracting it.
 
 ## Quick start
+
+In **3.1.0** choose **Импортировать конфиг**, paste a link or select a file, then turn on the profile. For the preview build, use these steps on a trusted network. The mobile form uses local HTTP.
 
 1. Open Quick Access Menu (`···`) → Decky → **VPN Deck**.
 2. Click **Import via QR** *(works on the same local Wi-Fi network without VPN enabled)*:

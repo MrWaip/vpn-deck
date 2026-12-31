@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VPN Deck — AmneziaWG, VLESS и Hysteria2 для Steam Deck, Steam Machine и SteamOS</title>
   <meta name="description" content="VPN-плагин для Steam Deck, Steam Machine и любой SteamOS (Decky Loader). AmneziaWG, VLESS (REALITY), Hysteria2, подписки с пингом серверов, импорт по QR-коду с телефона и установка в одну команду.">
-  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png">
+  <link rel="icon" type="image/svg+xml" href="../media/mark.svg">
   <link rel="canonical" href="https://mrwaip.github.io/vpn-deck/ru/">
   <link rel="alternate" hreflang="ru" href="https://mrwaip.github.io/vpn-deck/ru/">
   <link rel="alternate" hreflang="en" href="https://mrwaip.github.io/vpn-deck/">
@@ -15,13 +15,13 @@
   <meta property="og:locale:alternate" content="en_US">
   <meta property="og:title" content="VPN Deck — AmneziaWG и VLESS для Steam Deck, Steam Machine и SteamOS">
   <meta property="og:description" content="AmneziaWG, VLESS (REALITY) и VLESS-подписки прямо в игровом режиме. Импорт по QR с телефона, выбор быстрого сервера по пингу и установка в одну команду.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
+  <meta property="og:image" content="https://mrwaip.github.io/vpn-deck/media/social.jpg">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="VPN Deck — AmneziaWG и VLESS для Steam Deck, Steam Machine и SteamOS">
   <meta property="og:url" content="https://mrwaip.github.io/vpn-deck/ru/">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
+  <meta name="twitter:image" content="https://mrwaip.github.io/vpn-deck/media/social.jpg">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -37,158 +37,107 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "RUB" }
   }
   </script>
-  <style>
-    :root { --bg:#0d141d; --card:#172230; --text:#eef4fa; --muted:#97a9bf; --accent:#1a9fff; --border:rgba(255,255,255,.1); }
-    * { box-sizing:border-box; }
-    body { margin:0; background:radial-gradient(circle at top,#182b42 0%,var(--bg) 55%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; }
-    .wrap { max-width:960px; margin:0 auto; padding:32px 20px 64px; }
-    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px 16px; margin-bottom:36px; }
-    .brand { display:flex; align-items:center; gap:12px; font-weight:800; font-size:20px; text-decoration:none; color:var(--text); }
-    .brand img { width:40px; height:40px; border-radius:10px; }
-    nav { display:flex; flex-wrap:wrap; gap:10px 18px; }
-    nav a { color:var(--muted); text-decoration:none; font-size:14px; font-weight:600; }
-    nav a:hover { color:var(--text); }
-    .hero { text-align:center; }
-    h1 { font-size:clamp(28px,4.8vw,46px); line-height:1.12; margin:0 0 14px; letter-spacing:-.02em; }
-    .lead { font-size:18px; color:var(--muted); max-width:720px; margin:0 auto 24px; }
-    .cta { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-bottom:28px; }
-    .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:700; text-decoration:none; cursor:pointer; border:1px solid var(--border); font-size:15px; }
-    .btn-primary { background:var(--accent); color:#05131f; border-color:transparent; }
-    .btn-secondary { background:var(--card); color:var(--text); }
-    .demo { width:100%; height:auto; aspect-ratio:16/10; background:#090f16; border-radius:16px; border:1px solid var(--border); box-shadow:0 24px 60px rgba(0,0,0,.5); display:block; }
-    h2 { font-size:26px; margin:48px 0 16px; }
-    .cmd-box { background:#090f16; border:1px solid var(--border); border-radius:12px; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .cmd-box code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding-bottom:2px; }
-    .cmd-box button { flex-shrink:0; }
-    code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13.5px; color:#8fd3ff; overflow-wrap:anywhere; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
-    .card h3 { margin:0 0 8px; font-size:18px; }
-    .card p { margin:0; color:var(--muted); font-size:14px; }
-    .steps { margin:14px 0 0; padding-left:20px; color:var(--muted); font-size:14px; }
-    .steps li { margin-bottom:6px; }
-    .steps strong { color:var(--text); }
-    .note { color:var(--muted); font-size:14px; margin-top:12px; }
-    .disclaimer { margin-top:48px; padding:18px 20px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:12px; font-size:13px; color:var(--muted); }
-    .disclaimer strong { color:var(--text); }
-    footer { margin-top:28px; padding-top:20px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
-    footer a { color:var(--muted); }
-  </style>
+  <link rel="stylesheet" href="../site.css">
+  <script src="../site.js" defer></script>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <a class="brand" href="./">
-      <img src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png" alt="VPN Deck" width="40" height="40">
-      VPN Deck
-    </a>
-    <nav>
-      <a href="#install">Установка</a>
-      <a href="#features">Возможности</a>
-      <a href="https://github.com/MrWaip/vpn-deck">GitHub</a>
-      <a href="../">English</a>
-    </nav>
-  </header>
-
+<header>
+  <a class="brand" href="./"><img src="../media/mark.svg" width="36" height="36" alt="">VPN Deck</a>
+  <nav aria-label="Навигация">
+    <a href="https://github.com/MrWaip/vpn-deck">GitHub ↗</a>
+    <a href="../" hreflang="en">EN</a>
+  </nav>
+</header>
+<main>
   <section class="hero">
-    <h1>VPN для Steam Deck, Steam Machine и SteamOS</h1>
-    <p class="lead">AmneziaWG, VLESS (REALITY), Hysteria2 и подписки прямо в игровом режиме. Импорт конфигов по QR-коду с телефона, выбор быстрого сервера по пингу и установка в одну команду.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="#install">Установить в 1 команду</a>
-      <a class="btn btn-secondary" href="https://github.com/MrWaip/vpn-deck/releases/latest">Релизы на GitHub</a>
+    <div>
+      <h1><small>Steam Deck &amp; Steam Machine</small>VPN для SteamOS</h1>
+      <p class="lead">Включайте VPN прямо в меню Steam. Нужен свой профиль AmneziaWG, WireGuard или VLESS. Импорт по QR и Hysteria2 пока в тестовой версии.</p>
+      <div class="actions">
+        <a class="primary" href="#install">Как установить <span aria-hidden="true">↓</span></a>
+        <a class="play" href="../media/demo.mp4">Смотреть демо</a>
+      </div>
     </div>
-    <video id="demoVideo" class="demo" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo-poster.jpg">
-      <source id="demoSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.mp4" type="video/mp4">
-    </video>
+    <img class="devices" src="../media/devices.svg" width="760" height="510" alt="">
   </section>
-
+  <dialog aria-label="Демонстрация">
+    <div>
+      <select aria-label="Видео">
+        <option>Steam Deck OLED</option>
+        <option>Steam Machine</option>
+        <option>Телефон · Отправка профиля</option>
+      </select>
+      <button type="button" aria-label="Закрыть">×</button>
+    </div>
+    <video id="demoVideo" class="demo" aria-label="Steam Deck OLED" controls playsinline preload="metadata"
+          src="../media/demo.mp4" poster="../media/demo.jpg" data-gif="../media/demo.gif">
+          <track kind="subtitles" src="../media/demo.ru.vtt" srclang="ru" label="Русский" default>
+          <track kind="subtitles" src="../media/demo.en.vtt" srclang="en" label="English">
+        </video>
+    <video id="machineVideo" class="demo" aria-label="Steam Machine" controls playsinline preload="metadata" hidden
+          src="../media/machine.mp4" poster="../media/machine.jpg" data-gif="../media/machine.gif">
+          <track kind="subtitles" src="../media/demo.ru.vtt" srclang="ru" label="Русский" default>
+          <track kind="subtitles" src="../media/demo.en.vtt" srclang="en" label="English">
+        </video>
+    <video id="phoneVideo" class="demo" aria-label="Телефон" controls playsinline preload="metadata" hidden
+          src="../media/phone.mp4" data-gif="../media/phone.gif">
+        </video>
+    <p>Тестовая сеть. Сканирование QR и форма показаны в эмуляторе.</p>
+  </dialog>
   <section id="install">
-    <h2>Как установить (30 секунд)</h2>
-    <p>Поддерживаются <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любая <strong>SteamOS</strong> (x86_64 с <a href="https://github.com/SteamDeckHomebrew/decky-loader#installation" style="color:#8fd3ff">Decky Loader</a>).</p>
-    <ol class="steps">
-      <li>Нажмите кнопку <strong>STEAM</strong> → <strong>Питание</strong> → <strong>Перейти к рабочему столу (Switch to Desktop)</strong>.</li>
-      <li>Откройте меню в левом нижнем углу → <strong>System</strong> → <strong>Konsole</strong>, вставьте команду и нажмите <strong>Enter</strong>:</li>
-    </ol>
-    <div class="cmd-box" style="margin-top:10px">
-      <code id="cmd">curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash</code>
-      <button type="button" class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="copyCmd(this)">Копировать</button>
+    <h2>Установка</h2>
+    <p>Для обоих способов нужен <a href="https://github.com/SteamDeckHomebrew/decky-loader#installation">Decky Loader</a>.</p>
+    <div class="methods" hidden>
+      <button type="button" aria-controls="desktop" aria-pressed="true">Рабочий стол</button>
+      <button type="button" aria-controls="decky" aria-pressed="false">Игровой режим</button>
     </div>
-    <ol class="steps" start="3">
-      <li>Введите пароль от Steam Deck, если попросит (если пароля ещё нет — выполните сначала <code>passwd</code>), и нажмите <strong>Return to Gaming Mode</strong>.</li>
-    </ol>
-    <video id="installVideo" class="demo" style="margin-top:18px" width="1280" height="800" autoplay loop muted playsinline controls poster="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-poster.jpg">
-      <source id="installSource" src="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.mp4" type="video/mp4">
-    </video>
-    <p class="note">
-      <strong>Без терминала (прямо в игровом режиме):</strong> нажмите <code>···</code> → Decky (вилка) → шестерёнка → General → включите <strong>Developer mode</strong> → Developer → <strong>Install Plugin from URL</strong> →
-      <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
-    </p>
-  </section>
-
-  <section id="features">
-    <h2>Возможности</h2>
-    <div class="grid">
-      <div class="card"><h3>AmneziaWG, VLESS и Hysteria2</h3><p>AmneziaWG (.conf и ссылки vpn:// из AmneziaVPN), VLESS (REALITY / TLS / WS / gRPC), Hysteria2 (hy2:// с salamander obfs), WireGuard и конфиги sing-box JSON.</p></div>
-      <div class="card"><h3>VLESS-подписки с пингом</h3><p>Работает с 3x-ui, Marzban, Marzneshin, Remnawave и Hiddify. Замеряет реальный пинг серверов через sing-box, поднимает быстрые наверх и запоминает избранные ★.</p></div>
-      <div class="card"><h3>Импорт по QR-коду с телефона</h3><p>Отсканировал QR или открыл короткую ссылку по домашнему Wi-Fi — и закинул ссылку или файл прямо на устройство. Без ввода с геймпада.</p></div>
-      <div class="card"><h3>Установка в 1 команду и обновления</h3><p>Ставится одной строкой, дальше обновляется в 1 клик прямо внутри плагина (в Настройках можно включить автообновление при запуске) без потери конфигов.</p></div>
-      <div class="card"><h3>Steam Deck, Steam Machine и SteamOS</h3><p>Работает прямо в игровом режиме через Decky Loader. Переживает сон, смену Wi-Fi и обновления SteamOS (сам чинит симлинки AWG в /etc).</p></div>
-      <div class="card"><h3>Статус и диагностика</h3><p>Показывает страну выхода, текущую скорость и проверяет доступность Steam, YouTube, Discord и Twitch.</p></div>
+    <div class="guide" id="desktop">
+      <ol>
+        <li>Выберите <strong>Steam → Выключение → Перейти к рабочему столу</strong>.</li>
+        <li>Откройте <a href="./#install">mrwaip.github.io/vpn-deck/ru/</a> в браузере <strong>на самой консоли</strong>. Нажмите «Скопировать команду». Набирать её вручную не нужно.
+          <div class="box cmd-box">
+            <button type="button" hidden aria-live="polite">Скопировать команду</button>
+            <details><summary>Показать команду</summary><code>curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh | bash</code></details>
+            <div class="feedback" role="status"></div>
+          </div>
+        </li>
+        <li>Сверните браузер. В меню слева внизу откройте <strong>Konsole</strong>. На Deck клавиатуру вызывает Steam + X.</li>
+        <li>В окне терминала нажмите правую кнопку мыши (левый курок на Deck) → <strong>Вставить → Enter</strong>. Если попросят, введите пароль SteamOS.</li>
+        <li>После <strong>Done!</strong> вернитесь в игровой режим через ярлык на рабочем столе. Откройте быстрый доступ (···) → Decky → <strong>vpn-deck</strong>.</li>
+      </ol>
+      <video id="installVideo" class="demo" aria-label="Konsole на Steam Machine" controls playsinline preload="metadata"
+          src="../media/konsole.mp4" poster="../media/install-demo.jpg" data-gif="../media/konsole.gif">
+          <track kind="subtitles" src="../media/konsole.ru.vtt" srclang="ru" label="Русский" default>
+          <track kind="subtitles" src="../media/konsole.en.vtt" srclang="en" label="English">
+        </video>
+    </div>
+    <div class="guide" id="decky">
+      <ol>
+        <li>Быстрый доступ (···) → Decky (вилка) → ⚙ → <strong>Общее</strong>. Включите <strong>Режим разработчика</strong> в Decky.</li>
+        <li>Откройте вкладку <strong>Разработчик</strong>. Вставьте ссылку под строкой <strong>Установить плагин из URL</strong>.
+          <div class="box zip-box">
+            <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>
+            <button type="button" hidden aria-live="polite">Скопировать ссылку</button>
+            <div class="feedback" role="status"></div>
+          </div>
+        </li>
+        <li>Нажмите <strong>Установить</strong>. Прочитайте предупреждение. Если доверяете источнику, нажмите <strong>Continue</strong> и подтвердите установку.</li>
+        <li>Откройте Decky → <strong>vpn-deck</strong>.</li>
+      </ol>
+      <video id="deckyVideo" class="demo" aria-label="Настройки Decky на Steam Deck OLED" controls playsinline preload="metadata"
+          src="../media/decky.mp4" poster="../media/decky.jpg" data-gif="../media/decky.gif">
+          <track kind="subtitles" src="../media/decky.ru.vtt" srclang="ru" label="Русский" default>
+          <track kind="subtitles" src="../media/decky.en.vtt" srclang="en" label="English">
+        </video>
     </div>
   </section>
-
-  <section class="disclaimer" aria-label="Ограничение ответственности">
-    <strong>Ограничение ответственности:</strong> VPN Deck — технический инструмент для управления сетевыми конфигурациями (AmneziaWG, WireGuard, VLESS, sing-box). Использование — на ваш страх и риск. Вы самостоятельно отвечаете за соблюдение законодательства вашей страны или региона. Разработчик не призывает к нарушению законов и не несёт ответственности за способ и цели использования плагина.
-  </section>
-
-  <footer>
-    Открытый исходный код (BSD-3-Clause) · <a href="https://github.com/MrWaip/vpn-deck">github.com/MrWaip/vpn-deck</a>
-  </footer>
-</div>
-<script>
-function copyCmd(btn) {
-  const text = document.getElementById("cmd").textContent;
-  const done = () => {
-    btn.textContent = "Скопировано!";
-    setTimeout(() => { btn.textContent = "Копировать"; }, 2000);
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-    return;
-  }
-  fallbackCopy(text, done);
-}
-function fallbackCopy(text, done) {
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    if (document.execCommand("copy")) done();
-  } finally {
-    document.body.removeChild(ta);
-  }
-}
-function attachGifFallback(sourceId, videoId, gifUrl, altText) {
-  const src = document.getElementById(sourceId);
-  if (!src) return;
-  src.addEventListener("error", () => {
-    const v = document.getElementById(videoId);
-    if (!v) return;
-    const img = document.createElement("img");
-    img.src = gifUrl;
-    img.alt = altText;
-    img.className = "demo";
-    if (v.getAttribute("style")) img.setAttribute("style", v.getAttribute("style"));
-    img.width = 1280;
-    img.height = 800;
-    v.replaceWith(img);
-  });
-}
-attachGifFallback("demoSource", "demoVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/demo.gif", "Демо VPN Deck");
-attachGifFallback("installSource", "installVideo", "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/install-demo.gif", "Видео-инструкция установки VPN Deck");
-</script>
+</main>
+<footer>
+  <a href="https://github.com/MrWaip/vpn-deck/blob/main/README.ru.md">Инструкция и FAQ ↗</a>
+  <a href="https://github.com/MrWaip/vpn-deck/releases/latest">Скачать релиз ↗</a>
+  <details><summary>Дисклеймер</summary>
+    <div class="disclaimer"><strong>Ограничение ответственности:</strong> VPN Deck — технический инструмент для управления сетевыми конфигурациями (AmneziaWG, WireGuard, VLESS, sing-box). Использование — на ваш страх и риск. Вы самостоятельно отвечаете за соблюдение законодательства вашей страны или региона. Разработчик не призывает к нарушению законов и не несёт ответственности за способ и цели использования плагина.</div>
+  </details>
+</footer>
 </body>
 </html>
