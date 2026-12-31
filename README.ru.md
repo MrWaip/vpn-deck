@@ -21,10 +21,10 @@
 
 [Установка в игровом режиме](https://mrwaip.github.io/vpn-deck/ru/#decky) · [Скачать ZIP](https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip)
 
-В режиме рабочего стола вставьте команду в **Konsole**. [Скрипт](https://github.com/MrWaip/vpn-deck/blob/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh) скачает последний релиз и перезапустит Decky.
+В режиме рабочего стола вставьте команду в **Konsole**. [Скрипт](https://github.com/MrWaip/vpn-deck/blob/v4.0.0/install.sh) скачает последний релиз и перезапустит Decky.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/v4.0.0/install.sh | bash
 ```
 
 ## Возможности

@@ -21,10 +21,10 @@ You’ll need [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader#i
 
 [Install in Gaming Mode](https://mrwaip.github.io/vpn-deck/#decky) · [Download ZIP](https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip)
 
-In Desktop Mode, paste this command into **Konsole** on your device. The [installer](https://github.com/MrWaip/vpn-deck/blob/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh) downloads the latest release and restarts Decky.
+In Desktop Mode, paste this command into **Konsole** on your device. The [installer](https://github.com/MrWaip/vpn-deck/blob/v4.0.0/install.sh) downloads the latest release and restarts Decky.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/v4.0.0/install.sh | bash
 ```
 
 ## Features
