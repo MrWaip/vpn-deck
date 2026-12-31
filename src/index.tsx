@@ -45,6 +45,23 @@ interface ConfigInfo {
   active: boolean;
   managed_by: string;
   server: string | null; // subscription: picked server
+  server_latency_ms: number | null; // subscription: last measured ping for picked server
+}
+
+interface SubscriptionServerItem {
+  name: string;
+  latency_ms: number | null;
+  tested: boolean;
+  favorite: boolean;
+}
+
+interface SubscriptionServersResponse extends RpcResult {
+  servers?: string[];
+  items?: SubscriptionServerItem[];
+  current?: string | null;
+  checked_at?: number | null;
+  sort_by?: "speed" | "original";
+  fastest?: string | null;
 }
 
 interface ExitInfo {
@@ -111,9 +128,18 @@ const importText = callable<[string, string, number | null, string | null], Impo
 const importVpnConfig = callable<[string, string, number | null, string | null], ImportResult>(
   "import_vpn_config",
 );
-const getSubscriptionServers = callable<[string], RpcResult & { servers?: string[] }>(
-  "get_subscription_servers",
-);
+const getSubscriptionServers = callable<
+  [string] | [{ name: string; refresh?: boolean }],
+  SubscriptionServersResponse
+>("get_subscription_servers");
+const pingSubscriptionServers = callable<
+  [{ name: string; refresh?: boolean }],
+  SubscriptionServersResponse
+>("ping_subscription_servers");
+const setSubscriptionPrefs = callable<
+  [{ name: string; sort_by?: "speed" | "original"; toggle_favorite?: string }],
+  SubscriptionServersResponse
+>("set_subscription_prefs");
 const setSubscriptionServer = callable<[string, string], RpcResult>("set_subscription_server");
 const getSettings = callable<[], PluginSettings>("get_settings");
 const setSetting = callable<[string, PluginSettings[keyof PluginSettings]], RpcResult>("set_setting");
@@ -185,6 +211,21 @@ const TEXT = { fontSize: "13px" } as const;
 const HINT = { marginTop: "6px", fontSize: "12px", color: "#8b929a" } as const;
 const COLOR_ERROR = "#f87171";
 const COLOR_WARNING = "#fbbf24";
+const COLOR_OK = "#4ade80";
+
+function latencyColor(ms: number | null, tested: boolean): string {
+  if (!tested) return "#8b929a";
+  if (ms === null) return COLOR_ERROR;
+  if (ms < 100) return COLOR_OK;
+  if (ms < 250) return COLOR_WARNING;
+  return COLOR_ERROR;
+}
+
+function formatLatency(ms: number | null, tested: boolean): string {
+  if (!tested) return "—";
+  if (ms === null) return "✗";
+  return `${ms} мс`;
+}
 
 /**
  * Modal footer with buttons in a row, primary action first (as in Steam's own
@@ -654,7 +695,7 @@ function ImportConfigModal({
                   onClick={() =>
                     showModal(
                       <ServerPickerModal
-                        load={async () => inspection.servers ?? []}
+                        load={async () => ({ success: true, error: null, servers: inspection.servers ?? [] })}
                         current={server}
                         onPick={async (s) => {
                           setServer(s);
@@ -933,25 +974,37 @@ function DeleteConfigModal({
   );
 }
 
-/** Full-size list of subscription servers; picking one applies it and closes. */
+/** Full-size list of subscription servers with ping, speed sort, and favorites. */
 function ServerPickerModal({
+  configName,
   load,
   current,
   onPick,
   closeModal,
 }: {
-  load: () => Promise<string[]>;
+  configName?: string;
+  load: () => Promise<SubscriptionServersResponse>;
   current: string | null;
   onPick: (server: string) => Promise<boolean>;
   closeModal?: () => void;
 }) {
-  const [servers, setServers] = useState<string[] | null>(null);
+  const [data, setData] = useState<SubscriptionServersResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pinging, setPinging] = useState(false);
+
+  const applyResponse = (res: SubscriptionServersResponse) => {
+    if (!res.success) {
+      setError(res.error ?? "Не удалось загрузить серверы");
+      return;
+    }
+    setError(null);
+    setData(res);
+  };
 
   useEffect(() => {
     load()
-      .then(setServers)
+      .then(applyResponse)
       .catch((e) => setError(String(e)));
   }, []);
 
@@ -968,26 +1021,161 @@ function ServerPickerModal({
     }
   };
 
+  const handlePing = async () => {
+    if (!configName) return;
+    setPinging(true);
+    try {
+      const res = await pingSubscriptionServers({ name: configName, refresh: true });
+      applyResponse(res);
+      if (res.success && res.items) {
+        let okCount = 0;
+        for (const item of res.items) {
+          if (item.latency_ms !== null) okCount++;
+        }
+        toaster.toast({
+          title: "Пинг завершён",
+          body: res.fastest ? `Доступно ${okCount}/${res.items.length}, быстрейший: ${res.fastest}` : `Доступно ${okCount}/${res.items.length}`,
+        });
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setPinging(false);
+    }
+  };
+
+  const handleToggleSort = async () => {
+    if (!configName || !data) return;
+    const nextSort = data.sort_by === "original" ? "speed" : "original";
+    setBusy(true);
+    try {
+      applyResponse(await setSubscriptionPrefs({ name: configName, sort_by: nextSort }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleFavorite = async (server: string) => {
+    if (!configName) return;
+    setBusy(true);
+    try {
+      applyResponse(await setSubscriptionPrefs({ name: configName, toggle_favorite: server }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const items: SubscriptionServerItem[] = [];
+  if (data?.items && data.items.length > 0) {
+    for (const item of data.items) {
+      items.push(item);
+    }
+  } else if (data?.servers) {
+    for (const name of data.servers) {
+      items.push({ name, latency_ms: null, tested: false, favorite: false });
+    }
+  }
+
+  const controlsDisabled = busy || pinging;
+  const sortLabel = data?.sort_by === "original" ? "По порядку" : "По скорости";
+
   return (
     <ModalRoot onCancel={closeModal} closeModal={closeModal}>
       <DialogHeader>Сервер подписки</DialogHeader>
       <DialogBody>
-        {servers === null && !error && <div style={TEXT}>Загрузка списка серверов…</div>}
-        {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
-        {servers && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-            {servers.map((s) => (
-              <DialogButton
-                key={s}
-                disabled={busy}
-                onClick={() => pick(s)}
-                style={{ textAlign: "left", fontWeight: s === current ? "bold" : undefined }}
+        <div style={STACK}>
+          {configName && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <DialogButtonPrimary
+                style={{ flex: 1, minWidth: "120px" }}
+                disabled={controlsDisabled}
+                onClick={handlePing}
               >
-                {s === current ? `✓ ${s}` : s}
+                {pinging ? "Пингую…" : "Пропинговать"}
+              </DialogButtonPrimary>
+              {data?.fastest && (
+                <DialogButton
+                  style={{ flex: 1, minWidth: "120px" }}
+                  disabled={controlsDisabled}
+                  onClick={() => pick(data.fastest!)}
+                >
+                  ⚡ Быстрейший
+                </DialogButton>
+              )}
+              <DialogButton
+                style={{ flex: 1, minWidth: "120px" }}
+                disabled={controlsDisabled || !data}
+                onClick={handleToggleSort}
+              >
+                {sortLabel}
               </DialogButton>
-            ))}
-          </div>
-        )}
+            </div>
+          )}
+
+          {configName && data && (
+            <div style={HINT}>
+              {data.checked_at
+                ? `Пинг проверен: ${formatAgo(data.checked_at)}`
+                : "Нажмите «Пропинговать», чтобы измерить скорость серверов и отсортировать список"}
+            </div>
+          )}
+
+          {data === null && !error && <div style={TEXT}>Загрузка списка серверов…</div>}
+          {error && <div style={{ ...TEXT, color: COLOR_ERROR }}>{error}</div>}
+          {data && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              {items.map((item) => {
+                const isCurrent = item.name === current;
+                const badgeColor = latencyColor(item.latency_ms, item.tested);
+                const badgeText = formatLatency(item.latency_ms, item.tested);
+                return (
+                  <div key={item.name} style={{ display: "flex", gap: "6px", alignItems: "stretch" }}>
+                    <DialogButton
+                      disabled={controlsDisabled}
+                      onClick={() => pick(item.name)}
+                      style={{
+                        flex: 1,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "8px",
+                        textAlign: "left",
+                        fontWeight: isCurrent ? "bold" : undefined,
+                      }}
+                    >
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {isCurrent ? "✓ " : ""}
+                        {item.favorite ? "★ " : ""}
+                        {item.name}
+                      </span>
+                      <span style={{ color: badgeColor, fontFamily: "monospace", fontSize: "12px", flexShrink: 0 }}>
+                        {badgeText}
+                      </span>
+                    </DialogButton>
+                    {configName && (
+                      <DialogButton
+                        disabled={controlsDisabled}
+                        onClick={() => handleToggleFavorite(item.name)}
+                        style={{
+                          width: "44px",
+                          minWidth: "44px",
+                          padding: "0",
+                          color: item.favorite ? COLOR_WARNING : "#8b929a",
+                        }}
+                      >
+                        {item.favorite ? "★" : "☆"}
+                      </DialogButton>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </DialogBody>
       <ModalActions onCancel={closeModal} cancelLabel="Закрыть" />
     </ModalRoot>
@@ -1004,23 +1192,26 @@ function SubscriptionServerButton({
   onChanged: () => void;
   separator: Separator;
 }) {
-  const load = async () => {
-    const res = await getSubscriptionServers(cfg.name);
-    if (!res.success || !res.servers) throw new Error(res.error ?? "Не удалось загрузить серверы");
-    return res.servers;
-  };
+  const load = async () => getSubscriptionServers({ name: cfg.name, refresh: false });
   const pick = async (server: string) => {
     const res = await setSubscriptionServer(cfg.name, server);
     toaster.toast(res.success ? { title: "Сервер сменён", body: server } : { title: "Ошибка", body: res.error ?? "" });
     onChanged();
     return res.success;
   };
-  const open = () => showModal(<ServerPickerModal load={load} current={cfg.server} onPick={pick} />);
+  const open = () =>
+    showModal(<ServerPickerModal configName={cfg.name} load={load} current={cfg.server} onPick={pick} />);
+
+  let desc = cfg.server ?? "—";
+  if (cfg.server && cfg.server_latency_ms !== null) {
+    desc = `${cfg.server} · ${cfg.server_latency_ms} мс`;
+  }
+
   // A whole-row link like Steam's settings entries, not a big button.
   return (
     <Field
       label="Сервер"
-      description={cfg.server ?? "—"}
+      description={desc}
       bottomSeparator={separator}
       focusable
       highlightOnFocus

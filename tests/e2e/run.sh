@@ -106,6 +106,42 @@ mkdir -p "$CFG/sub"
 printf '%s\n%s\n' "$(sed 's/#.*/#Amsterdam TCP/' "$CFG/vless-tcp.txt")" "$(sed 's/#.*/#Frankfurt WS/' "$CFG/vless-ws.txt")" \
 	| base64 -w0 > "$CFG/sub/s"
 echo "http://198.51.100.1:8081/s" > "$CFG/subscription.txt"
+
+# Delayed TCP relay (250ms) + bad-UUID link on an open port for real VLESS ping E2E.
+ip netns exec srv python3 -c '
+import socket, threading, time
+def pipe(src, dst):
+    try:
+        while data := src.recv(65536):
+            dst.sendall(data)
+    except OSError:
+        pass
+    finally:
+        for s in (src, dst):
+            try: s.close()
+            except OSError: pass
+def handle(c):
+    time.sleep(0.25)
+    u = socket.create_connection(("203.0.113.2", 8443), timeout=5)
+    threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+    pipe(u, c)
+srv = socket.socket()
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("203.0.113.2", 8445))
+srv.listen(32)
+while True:
+    c, _ = srv.accept()
+    threading.Thread(target=handle, args=(c,), daemon=True).start()
+' >/dev/null 2>&1 &
+
+FAST_LINK="vless://$UUID@203.0.113.2:8443?type=tcp&security=none#Fast TCP"
+SLOW_LINK="vless://$UUID@203.0.113.2:8445?type=tcp&security=none#Slow TCP"
+BAD_UUID_LINK="vless://00000000-0000-0000-0000-000000000000@203.0.113.2:8443?type=tcp&security=none#Bad UUID"
+DEAD_LINK="vless://$UUID@203.0.113.2:8449?type=tcp&security=none#Dead Port"
+printf '%s\n%s\n%s\n%s\n' "$SLOW_LINK" "$BAD_UUID_LINK" "$DEAD_LINK" "$FAST_LINK" \
+	| base64 -w0 > "$CFG/sub/ping"
+echo "http://198.51.100.1:8081/ping" > "$CFG/subscription-ping.txt"
+
 ip netns exec srv python3 -m http.server --bind 198.51.100.1 --directory "$CFG/sub" 8081 >/dev/null 2>&1 &
 
 ip netns exec srv python3 "$WORK/tests/e2e/echo_server.py" 198.51.100.1 8080 &

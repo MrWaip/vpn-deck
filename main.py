@@ -17,6 +17,7 @@ from vpn_deck import (
     ConfigManager,
     Json,
     LanImportServer,
+    Server,
     StoredConfig,
     SubscriptionConfig,
     Diagnostics,
@@ -35,10 +36,16 @@ from vpn_deck import (
     read_routes,
     restore_last_active,
     curl_fetcher,
+    fastest_server,
     parse_subscription,
+    probe_vless_servers,
+    sort_servers,
     to_rpc,
 )
+from vpn_deck import defaults as _defaults
+from vpn_deck.network_watch import is_tunnel_dev
 from vpn_deck.singbox import vless_label
+from vpn_deck.subscription import VALID_SORT_MODES, find_server
 
 import decky
 
@@ -226,17 +233,154 @@ class Plugin:
                 "managed_by": "vpn-deck",
                 "active": c.interface in running,
                 "server": sub.server if sub else None,
+                "server_latency_ms": sub.pings.get(sub.server) if sub else None,
             })
         return result
 
+    def _underlay_dev(self) -> Optional[str]:
+        routes = read_routes(self.runner)
+        defaults_v4 = [r for r in routes if r.dst.version == 4 and r.dst.prefixlen == 0 and not is_tunnel_dev(r.dev)]
+        if not defaults_v4:
+            return None
+        return min(defaults_v4, key=lambda r: r.metric).dev
+
+    def probe_servers(self, servers: List[Server], probe_url: Optional[str] = None) -> Dict[str, Optional[int]]:
+        bind_dev = self._underlay_dev() if self.controller.running_interfaces() else None
+        return probe_vless_servers(
+            servers=servers,
+            singbox_binary=self.binary_manager.get_binary_path("sing-box"),
+            probe_url=probe_url or _defaults.SUBSCRIPTION_PROBE_URL,
+            bind_interface=bind_dev,
+        )
+
+    @staticmethod
+    def _subscription_payload(sub: SubscriptionConfig, servers: List[Server]) -> Json:
+        ordered = sort_servers(servers, sub.pings, sub.favorites, sub.sort_by)
+        favs = set(sub.favorites)
+        items: List[Json] = []
+        for srv in ordered:
+            tested = srv.name in sub.pings
+            items.append({
+                "name": srv.name,
+                "latency_ms": sub.pings.get(srv.name) if tested else None,
+                "tested": tested,
+                "favorite": srv.name in favs,
+            })
+        return {
+            "success": True,
+            "error": None,
+            "servers": [srv.name for srv in ordered],
+            "items": items,
+            "current": sub.server,
+            "checked_at": sub.checked_at,
+            "sort_by": sub.sort_by,
+            "fastest": fastest_server(servers, sub.pings),
+        }
+
     @_rpc
-    async def get_subscription_servers(self, name: Any) -> Json:
-        """Server names currently in a subscription (fetched now)."""
-        sub = self._subscription(_arg(name, "name"))
+    async def get_subscription_servers(self, name: Any, refresh: bool = False) -> Json:
+        """Servers in a subscription (cached when available, or fetched on refresh)."""
+        if isinstance(name, dict):
+            refresh = bool(name.get("refresh", False))
+            name = name.get("name", "")
+        sub = self._subscription(name)
         if sub is None:
             return {"success": False, "error": "Это не подписка"}
+        if not refresh and sub.servers:
+            return self._subscription_payload(sub, list(sub.servers))
         servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
-        return {"success": True, "error": None, "servers": [s.name for s in servers], "current": sub.server}
+        valid_names = {s.name for s in servers}
+        updated = SubscriptionConfig(
+            url=sub.url,
+            server=sub.server,
+            link=sub.link,
+            servers=tuple(servers),
+            pings={k: v for k, v in sub.pings.items() if k in valid_names},
+            checked_at=sub.checked_at,
+            favorites=tuple(f for f in sub.favorites if f in valid_names),
+            sort_by=sub.sort_by,
+        )
+        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+        return self._subscription_payload(updated, servers)
+
+    @_rpc
+    async def ping_subscription_servers(self, name: Any, refresh: bool = True,
+                                        probe_url: Optional[str] = None) -> Json:
+        """Probes real VLESS latency for every server in a subscription and persists results."""
+        if isinstance(name, dict):
+            refresh = bool(name.get("refresh", True))
+            probe_url_val = name.get("probe_url")
+            probe_url = str(probe_url_val) if isinstance(probe_url_val, str) and probe_url_val else None
+            name = name.get("name", "")
+        sub = self._subscription(name)
+        if sub is None:
+            return {"success": False, "error": "Это не подписка"}
+
+        servers: List[Server]
+        if refresh or not sub.servers:
+            try:
+                servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
+            except ConfigImportError:
+                if not sub.servers:
+                    raise
+                servers = list(sub.servers)
+        else:
+            servers = list(sub.servers)
+
+        pings = await asyncio.to_thread(self.probe_servers, servers, probe_url)
+        valid_names = {s.name for s in servers}
+        picked = find_server(servers, sub.server)
+        updated = SubscriptionConfig(
+            url=sub.url,
+            server=sub.server,
+            link=picked.link if picked is not None else sub.link,
+            servers=tuple(servers),
+            pings=pings,
+            checked_at=time.time(),
+            favorites=tuple(f for f in sub.favorites if f in valid_names),
+            sort_by=sub.sort_by,
+        )
+        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+        return self._subscription_payload(updated, servers)
+
+    @_rpc
+    async def set_subscription_prefs(self, name: Any, sort_by: Optional[str] = None,
+                                     toggle_favorite: Optional[str] = None) -> Json:
+        """Updates sort preference and/or favorite pin for a subscription."""
+        if isinstance(name, dict):
+            sort_by = name.get("sort_by")
+            toggle_favorite = name.get("toggle_favorite")
+            name = name.get("name", "")
+        sub = self._subscription(name)
+        if sub is None:
+            return {"success": False, "error": "Это не подписка"}
+
+        new_sort = sub.sort_by
+        if sort_by is not None:
+            if sort_by not in VALID_SORT_MODES:
+                return {"success": False, "error": f"Неизвестная сортировка: {sort_by}"}
+            new_sort = sort_by
+
+        favs = list(sub.favorites)
+        if toggle_favorite:
+            if toggle_favorite in favs:
+                favs.remove(toggle_favorite)
+            else:
+                favs.append(toggle_favorite)
+
+        servers = list(sub.servers) if sub.servers else parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
+        updated = SubscriptionConfig(
+            url=sub.url,
+            server=sub.server,
+            link=sub.link,
+            servers=tuple(servers),
+            pings=dict(sub.pings),
+            checked_at=sub.checked_at,
+            favorites=tuple(favs),
+            sort_by=new_sort,
+        )
+        self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
+        return self._subscription_payload(updated, servers)
 
     @_rpc
     async def set_subscription_server(self, name: Any, server: str = "") -> Json:
@@ -246,11 +390,26 @@ class Plugin:
         sub = self._subscription(name)
         if sub is None:
             return {"success": False, "error": "Это не подписка"}
-        servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
-        picked = next((s for s in servers if s.name == server), None)
+        try:
+            servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
+        except ConfigImportError:
+            if not sub.servers:
+                raise
+            servers = list(sub.servers)
+        picked = find_server(servers, server)
         if picked is None:
             return {"success": False, "error": f"Сервера «{server}» нет в подписке"}
-        updated = SubscriptionConfig(url=sub.url, server=picked.name, link=picked.link)
+        valid_names = {s.name for s in servers}
+        updated = SubscriptionConfig(
+            url=sub.url,
+            server=picked.name,
+            link=picked.link,
+            servers=tuple(servers),
+            pings={k: v for k, v in sub.pings.items() if k in valid_names},
+            checked_at=sub.checked_at,
+            favorites=tuple(f for f in sub.favorites if f in valid_names),
+            sort_by=sub.sort_by,
+        )
         self.config_manager.write(name, updated.dumps(), ConfigKind.SUBSCRIPTION)
         reloaded = await asyncio.to_thread(self.controller.reload, name)
         if reloaded is not None and not reloaded.success:

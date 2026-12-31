@@ -220,6 +220,40 @@ class E2E(unittest.TestCase):
             with open(sub_file, "w") as f:
                 f.write(original)
 
+    def test_subscription_ping_sort_and_persistence(self):
+        path = os.path.join(CFG, "subscription-ping.txt")
+        self.assertTrue(run(self.plugin.import_vpn_config("subping", path))["success"])
+        try:
+            res = run(self.plugin.ping_subscription_servers({"name": "subping", "probe_url": ECHO}))
+            self.assertTrue(res["success"], res)
+            items = {i["name"]: i for i in res["items"]}
+
+            # Fast TCP must succeed and be clearly faster than Slow TCP (250ms relay).
+            self.assertIsNotNone(items["Fast TCP"]["latency_ms"])
+            self.assertIsNotNone(items["Slow TCP"]["latency_ms"])
+            self.assertLess(items["Fast TCP"]["latency_ms"], items["Slow TCP"]["latency_ms"])
+            self.assertGreaterEqual(items["Slow TCP"]["latency_ms"], 200)
+
+            # Both Dead Port AND Bad UUID (open port, invalid credential) must fail real VLESS probe.
+            self.assertIsNone(items["Dead Port"]["latency_ms"])
+            self.assertIsNone(items["Bad UUID"]["latency_ms"])
+
+            # Sorted fastest-first; fastest pointer matches Fast TCP.
+            self.assertEqual(res["servers"][:2], ["Fast TCP", "Slow TCP"])
+            self.assertEqual(res["fastest"], "Fast TCP")
+
+            # Switch to fastest and verify persistence across Plugin reload + real tunnel traffic.
+            self.assertTrue(run(self.plugin.set_subscription_server("subping", res["fastest"]))["success"])
+            reloaded = Plugin()
+            cached = run(reloaded.get_subscription_servers("subping"))
+            self.assertEqual(cached["servers"][:2], ["Fast TCP", "Slow TCP"])
+            self.assertEqual(cached["current"], "Fast TCP")
+
+            self.start("subping")
+            self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
+        finally:
+            run(self.plugin.delete_vpn_config("subping"))
+
     # ── switching / lifecycle ───────────────────────────────────────
     def test_switching_between_awg_and_vless(self):
         self.start("full")

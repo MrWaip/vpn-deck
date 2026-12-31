@@ -51,7 +51,9 @@ class ImportTest(unittest.TestCase):
         plan = plan_import(URL + "\n", fetch=self.fetch)
         self.assertIs(plan.kind, ConfigKind.SUBSCRIPTION)
         self.assertEqual(plan.servers, ("🇳🇱 Amsterdam", "Frankfurt"))
-        self.assertEqual(SubscriptionConfig.loads(plan.content), SubscriptionConfig(URL, "🇳🇱 Amsterdam", NL))
+        stored = SubscriptionConfig.loads(plan.content)
+        self.assertEqual((stored.url, stored.server, stored.link), (URL, "🇳🇱 Amsterdam", NL))
+        self.assertEqual([s.name for s in stored.servers], ["🇳🇱 Amsterdam", "Frankfurt"])
 
     def test_plan_with_picked_server(self):
         plan = plan_import(URL, server="Frankfurt", fetch=self.fetch)

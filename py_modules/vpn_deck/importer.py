@@ -278,7 +278,7 @@ def _plan_subscription(url: str, server: Optional[str], fetch: Optional[Callable
         raise ConfigImportError(f"Сервера «{server}» нет в подписке")
     return ImportPlan(
         kind=ConfigKind.SUBSCRIPTION,
-        content=SubscriptionConfig(url=url, server=picked.name, link=picked.link).dumps(),
+        content=SubscriptionConfig(url=url, server=picked.name, link=picked.link, servers=tuple(servers)).dumps(),
         label=f"Подписка, серверов: {len(servers)}",
         servers=names,
     )

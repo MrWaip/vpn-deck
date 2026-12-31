@@ -16,14 +16,23 @@ from .service_manager import ServiceManager
 from .settings import USER_EDITABLE, Settings
 from .singbox_manager import SingBoxManager
 from .status import StatusProbe
-from .subscription import SubscriptionConfig, curl_fetcher, parse_subscription
+from .subscription import (
+    Server,
+    SubscriptionConfig,
+    curl_fetcher,
+    fastest_server,
+    parse_subscription,
+    sort_servers,
+)
+from .subscription_probe import probe_vless_servers
 from .tunnels import AwgBackend, SingBoxBackend, TunnelBackend, TunnelController
 
 __all__ = [
     "AwgBackend", "BinaryManager", "CommandRunner", "ConfigImportError", "ConfigKind",
     "ConfigManager", "ConnectionStatus", "Diagnostics", "ImportPlan", "Json", "LanImportServer", "NetworkWatcher",
     "OpResult", "ServiceManager", "Settings", "SingBoxBackend", "SingBoxManager",
-    "StatusProbe", "StoredConfig", "SubscriptionConfig", "curl_fetcher", "detect_lan_ipv4", "parse_subscription", "SubprocessRunner", "TunnelBackend", "TunnelController",
+    "StatusProbe", "StoredConfig", "Server", "SubscriptionConfig", "curl_fetcher", "detect_lan_ipv4",
+    "fastest_server", "parse_subscription", "probe_vless_servers", "sort_servers", "SubprocessRunner", "TunnelBackend", "TunnelController",
     "TunnelError", "USER_EDITABLE", "VpnDeckError", "is_online", "check_import_text", "plan_import",
     "read_import_file", "read_routes", "restore_last_active", "to_rpc",
 ]

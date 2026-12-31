@@ -23,6 +23,9 @@ AMNEZIA_FALLBACK_DNS = ("1.1.1.1", "1.0.0.1")
 # Panels pick the response format by User-Agent; a v2ray client gets the
 # base64 list of share links.
 SUBSCRIPTION_USER_AGENT = "v2rayN/7.0"
+SUBSCRIPTION_PROBE_URL = "http://cp.cloudflare.com/generate_204"
+SUBSCRIPTION_PROBE_TIMEOUT_SEC = 4.0
+SUBSCRIPTION_PROBE_BATCH = 24
 
 # ── sing-box (VLESS) ────────────────────────────────────────────────
 # DoH server queried *through the proxy*, so local DNS blocking doesn't apply.
