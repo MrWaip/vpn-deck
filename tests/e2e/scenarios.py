@@ -191,6 +191,17 @@ class E2E(unittest.TestCase):
         self.start("vws")
         self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
 
+    def test_diagnostics_reports_ok_and_failure_accurately(self):
+        probes = run(self.plugin.diagnose_connectivity([
+            {"name": "Echo OK", "kind": "http", "url": ECHO},
+            {"name": "Dead Port", "kind": "http", "url": "http://198.51.100.1:8089/"},
+        ]))
+        by_name = {p["name"]: p for p in probes}
+        self.assertTrue(by_name["Echo OK"]["ok"], by_name["Echo OK"])
+        self.assertIsNotNone(by_name["Echo OK"]["latency_ms"])
+        self.assertFalse(by_name["Dead Port"]["ok"], by_name["Dead Port"])
+        self.assertIsNone(by_name["Dead Port"]["latency_ms"])
+
     def test_subscription_pick_server_and_follow_rotation(self):
         path = os.path.join(CFG, "subscription.txt")
         inspected = run(self.plugin.inspect_import(path))

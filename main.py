@@ -95,7 +95,7 @@ class Deps:
             singbox_manager=SingBoxManager(binaries, runner=runner),
             settings=Settings(),
             runner=runner,
-            diagnostics=Diagnostics(),
+            diagnostics=Diagnostics(runner),
         )
 
 
