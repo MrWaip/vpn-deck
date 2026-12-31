@@ -3,8 +3,8 @@
   <h1>VPN Deck</h1>
   <p><strong>Scan QR. Pick the fastest server. Flip the toggle.</strong></p>
   <p>
-    Decky Loader VPN plugin for <strong>Steam Deck</strong> and <strong>SteamOS</strong>.<br>
-    <strong>VLESS (REALITY)</strong>, <strong>v2ray / Xray subscriptions</strong> with latency ping, <strong>AmneziaWG</strong>, <strong>WireGuard</strong>, and <strong>sing-box</strong> — right inside Gaming Mode.
+    Decky Loader VPN plugin for <strong>Steam Deck</strong>, <strong>Steam Machine</strong>, and any <strong>SteamOS</strong>.<br>
+    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>VLESS subscriptions</strong> with server ping, <strong>WireGuard</strong>, and <strong>sing-box</strong> — QR import from phone and one-command install.
   </p>
   <p>
     <a href="https://github.com/MrWaip/vpn-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MrWaip/vpn-deck?style=flat-square&color=1a9fff" alt="Latest release"></a>

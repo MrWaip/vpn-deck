@@ -3,8 +3,8 @@
   <h1>VPN Deck</h1>
   <p><strong>Отсканировал QR. Выбрал быстрый сервер. Включил VPN.</strong></p>
   <p>
-    Плагин Decky Loader для <strong>Steam Deck</strong> и <strong>SteamOS</strong>.<br>
-    <strong>VLESS (REALITY)</strong>, <strong>v2ray / Xray-подписки</strong> с замером пинга, <strong>AmneziaWG</strong>, <strong>WireGuard</strong> и <strong>sing-box</strong> прямо в игровом режиме.
+    Плагин Decky Loader для <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любой <strong>SteamOS</strong>.<br>
+    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>VLESS-подписки</strong> с пингом серверов, <strong>WireGuard</strong> и <strong>sing-box</strong> — импорт по QR с телефона и установка в одну команду.
   </p>
   <p>
     <a href="https://github.com/MrWaip/vpn-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MrWaip/vpn-deck?style=flat-square&color=1a9fff" alt="Последний релиз"></a>

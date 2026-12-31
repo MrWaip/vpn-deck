@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VPN Deck — VPN-плагин для Steam Deck и SteamOS</title>
-  <meta name="description" content="Плагин Decky Loader для VPN в игровом режиме Steam Deck и SteamOS. Импорт VLESS (REALITY), v2ray-подписок, AmneziaWG, WireGuard и sing-box по QR-коду, замер задержки серверов и обновление в 1 клик.">
+  <title>VPN Deck — AmneziaWG и VLESS для Steam Deck, Steam Machine и SteamOS</title>
+  <meta name="description" content="VPN-плагин для Steam Deck, Steam Machine и любой SteamOS (Decky Loader). AmneziaWG, VLESS (REALITY), VLESS-подписки с пингом серверов, импорт по QR-коду с телефона и установка в одну команду.">
   <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/logo.png">
   <link rel="canonical" href="https://mrwaip.github.io/vpn-deck/ru/">
   <link rel="alternate" hreflang="ru" href="https://mrwaip.github.io/vpn-deck/ru/">
@@ -13,12 +13,12 @@
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:locale:alternate" content="en_US">
-  <meta property="og:title" content="VPN Deck — VPN в игровом режиме Steam Deck">
-  <meta property="og:description" content="Отсканировал QR, замерил пинг VLESS-подписки, выбрал быстрый сервер и включил VPN. AmneziaWG, WireGuard, VLESS REALITY и sing-box для Decky Loader.">
+  <meta property="og:title" content="VPN Deck — AmneziaWG и VLESS для Steam Deck, Steam Machine и SteamOS">
+  <meta property="og:description" content="AmneziaWG, VLESS (REALITY) и VLESS-подписки прямо в игровом режиме. Импорт по QR с телефона, выбор быстрого сервера по пингу и установка в одну команду.">
   <meta property="og:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="VPN Deck — VPN-плагин Decky Loader для Steam Deck и SteamOS">
+  <meta property="og:image:alt" content="VPN Deck — AmneziaWG и VLESS для Steam Deck, Steam Machine и SteamOS">
   <meta property="og:url" content="https://mrwaip.github.io/vpn-deck/ru/">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png">
@@ -30,7 +30,7 @@
     "inLanguage": "ru",
     "operatingSystem": "SteamOS, Linux",
     "applicationCategory": "UtilitiesApplication",
-    "description": "Плагин Decky Loader для Steam Deck и SteamOS: VLESS REALITY, v2ray/Xray-подписки с замером задержки и сортировкой, AmneziaWG, WireGuard, sing-box, импорт по QR-коду и обновление внутри плагина.",
+    "description": "Плагин Decky Loader для Steam Deck, Steam Machine и любой SteamOS: AmneziaWG, VLESS (REALITY), VLESS-подписки с замером пинга, импорт по QR-коду с телефона и установка в одну команду.",
     "url": "https://mrwaip.github.io/vpn-deck/ru/",
     "downloadUrl": "https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip",
     "license": "https://github.com/MrWaip/vpn-deck/blob/main/LICENSE",
@@ -41,7 +41,7 @@
     :root { --bg:#0d141d; --card:#172230; --text:#eef4fa; --muted:#97a9bf; --accent:#1a9fff; --border:rgba(255,255,255,.1); }
     * { box-sizing:border-box; }
     body { margin:0; background:radial-gradient(circle at top,#182b42 0%,var(--bg) 55%); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; line-height:1.6; }
-    .wrap { max-width:960px; margin:0 auto; padding:32px 20px 72px; }
+    .wrap { max-width:960px; margin:0 auto; padding:32px 20px 64px; }
     header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px 16px; margin-bottom:36px; }
     .brand { display:flex; align-items:center; gap:12px; font-weight:800; font-size:20px; text-decoration:none; color:var(--text); }
     .brand img { width:40px; height:40px; border-radius:10px; }
@@ -49,8 +49,8 @@
     nav a { color:var(--muted); text-decoration:none; font-size:14px; font-weight:600; }
     nav a:hover { color:var(--text); }
     .hero { text-align:center; }
-    h1 { font-size:clamp(30px,5vw,48px); line-height:1.12; margin:0 0 14px; letter-spacing:-.02em; }
-    .lead { font-size:18px; color:var(--muted); max-width:700px; margin:0 auto 24px; }
+    h1 { font-size:clamp(28px,4.8vw,46px); line-height:1.12; margin:0 0 14px; letter-spacing:-.02em; }
+    .lead { font-size:18px; color:var(--muted); max-width:720px; margin:0 auto 24px; }
     .cta { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-bottom:28px; }
     .btn { display:inline-block; padding:12px 20px; border-radius:10px; font-weight:700; text-decoration:none; cursor:pointer; border:1px solid var(--border); font-size:15px; }
     .btn-primary { background:var(--accent); color:#05131f; border-color:transparent; }
@@ -66,7 +66,9 @@
     .card h3 { margin:0 0 8px; font-size:18px; }
     .card p { margin:0; color:var(--muted); font-size:14px; }
     .note { color:var(--muted); font-size:14px; margin-top:12px; }
-    footer { margin-top:56px; padding-top:24px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
+    .disclaimer { margin-top:48px; padding:18px 20px; background:rgba(255,255,255,.04); border:1px solid var(--border); border-radius:12px; font-size:13px; color:var(--muted); }
+    .disclaimer strong { color:var(--text); }
+    footer { margin-top:28px; padding-top:20px; border-top:1px solid var(--border); color:var(--muted); font-size:13px; text-align:center; }
     footer a { color:var(--muted); }
   </style>
 </head>
@@ -86,8 +88,8 @@
   </header>
 
   <section class="hero">
-    <h1>VPN прямо в игровом режиме Steam Deck</h1>
-    <p class="lead">Отсканировал QR-код с телефона, замерил задержку VLESS-подписки, выбрал быстрый сервер и включил VPN одним тумблером. Поддерживает VLESS REALITY, AmneziaWG, WireGuard и sing-box через Decky Loader.</p>
+    <h1>VPN для Steam Deck, Steam Machine и SteamOS</h1>
+    <p class="lead">AmneziaWG, VLESS (REALITY) и VLESS-подписки прямо в игровом режиме. Импорт конфигов по QR-коду с телефона, выбор быстрого сервера по пингу и установка в одну команду.</p>
     <div class="cta">
       <a class="btn btn-primary" href="#install">Установить в 1 команду</a>
       <a class="btn btn-secondary" href="https://github.com/MrWaip/vpn-deck/releases/latest">Релизы на GitHub</a>
@@ -98,29 +100,32 @@
   </section>
 
   <section id="install">
-    <h2>Установка на Steam Deck и SteamOS</h2>
-    <p>Нужен установленный <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>. Выполните одну команду в Konsole (в режиме рабочего стола или по SSH) — также работает на Steam Machine, Bazzite и других x86_64 Linux с Decky Loader:</p>
+    <h2>Установка в 1 команду</h2>
+    <p>Поддерживаются <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любая <strong>SteamOS</strong> (x86_64 с <a href="https://decky.xyz/" style="color:#8fd3ff">Decky Loader</a>). Выполните в Konsole или по SSH:</p>
     <div class="cmd-box">
       <code id="cmd">curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash</code>
       <button type="button" class="btn btn-secondary" style="padding:8px 14px;font-size:13px" onclick="copyCmd(this)">Копировать</button>
     </div>
     <p class="note">
-      Или установите в игровом режиме через Decky → Developer → <strong>Install Plugin from URL</strong>:
+      Либо прямо в игровом режиме через Decky → Developer → <strong>Install Plugin from URL</strong>:
       <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>.
-      Дальше плагин обновляется в 1 клик прямо внутри интерфейса (в Настройках можно включить автообновление при запуске).
     </p>
   </section>
 
   <section id="features">
     <h2>Возможности</h2>
     <div class="grid">
-      <div class="card"><h3>Импорт по QR-коду и ссылке</h3><p>Отправляйте vless://, AmneziaVPN vpn://, URL подписок, .conf и .json с телефона или ПК по домашнему Wi-Fi — без набора ключей на геймпаде.</p></div>
-      <div class="card"><h3>Замер пинга VLESS-подписок</h3><p>Проверяет реальную задержку через sing-box, поднимает быстрые узлы наверх с понятными подписями, помечает недоступные внизу, закрепляет избранные ★ и сохраняет последний замер.</p></div>
-      <div class="card"><h3>Обновление в 1 клик</h3><p>Проверяет релизы на GitHub прямо в игровом режиме, скачивает архив до отключения VPN и не трогает ваши конфиги и настройки. Автообновление при запуске включается в Настройках.</p></div>
-      <div class="card"><h3>Протоколы и панели</h3><p>VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), подписки v2ray / Xray (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify), AmneziaWG, AmneziaVPN vpn:// (AWG/WG), WireGuard и sing-box JSON.</p></div>
-      <div class="card"><h3>Стабильность на SteamOS</h3><p>Восстанавливает подключение после сна, смены Wi-Fi и роутера, а после обновлений SteamOS автоматически чинит симлинки AWG в /etc.</p></div>
-      <div class="card"><h3>Диагностика связи</h3><p>Быстрая проверка доступности Steam, YouTube, Discord, Twitch и страны выхода Cloudflare в меню быстрого доступа.</p></div>
+      <div class="card"><h3>AmneziaWG, VLESS и WireGuard</h3><p>AmneziaWG (.conf и ссылки vpn:// из AmneziaVPN), VLESS (REALITY / TLS / WS / gRPC), WireGuard и конфиги sing-box JSON.</p></div>
+      <div class="card"><h3>VLESS-подписки с пингом</h3><p>Работает с 3x-ui, Marzban, Marzneshin, Remnawave и Hiddify. Замеряет реальный пинг серверов через sing-box, поднимает быстрые наверх и запоминает избранные ★.</p></div>
+      <div class="card"><h3>Импорт по QR-коду с телефона</h3><p>Отсканировал QR или открыл короткую ссылку по домашнему Wi-Fi — и закинул ссылку или файл прямо на устройство. Без ввода с геймпада.</p></div>
+      <div class="card"><h3>Установка в 1 команду и обновления</h3><p>Ставится одной строкой, дальше обновляется в 1 клик прямо внутри плагина (в Настройках можно включить автообновление при запуске) без потери конфигов.</p></div>
+      <div class="card"><h3>Steam Deck, Steam Machine и SteamOS</h3><p>Работает прямо в игровом режиме через Decky Loader. Переживает сон, смену Wi-Fi и обновления SteamOS (сам чинит симлинки AWG в /etc).</p></div>
+      <div class="card"><h3>Статус и диагностика</h3><p>Показывает страну выхода, текущую скорость и проверяет доступность Steam, YouTube, Discord и Twitch.</p></div>
     </div>
+  </section>
+
+  <section class="disclaimer" aria-label="Ограничение ответственности">
+    <strong>Ограничение ответственности:</strong> VPN Deck — технический инструмент для управления сетевыми конфигурациями (AmneziaWG, WireGuard, VLESS, sing-box). Использование — на ваш страх и риск. Вы самостоятельно отвечаете за соблюдение законодательства вашей страны или региона. Разработчик не призывает к нарушению законов и не несёт ответственности за способ и цели использования плагина.
   </section>
 
   <footer>
