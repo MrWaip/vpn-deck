@@ -104,6 +104,22 @@ interface PluginSettings {
   restore_on_boot: boolean;
   vless_dns_server: string;
   vless_ipv4_only: boolean;
+  auto_update: boolean;
+}
+
+interface UpdateInfo extends RpcResult {
+  current_version: string;
+  latest_version: string | null;
+  update_available: boolean;
+  download_url: string | null;
+  release_url: string | null;
+  notes: string;
+  checked_at: number;
+}
+
+interface InstallUpdateResult extends RpcResult {
+  version: string | null;
+  restarting: boolean;
 }
 
 interface VPNOpResult {
@@ -143,6 +159,8 @@ const setSubscriptionPrefs = callable<
 const setSubscriptionServer = callable<[string, string], RpcResult>("set_subscription_server");
 const getSettings = callable<[], PluginSettings>("get_settings");
 const setSetting = callable<[string, PluginSettings[keyof PluginSettings]], RpcResult>("set_setting");
+const checkForUpdates = callable<[boolean], UpdateInfo>("check_for_updates");
+const installUpdate = callable<[string | null], InstallUpdateResult>("install_update");
 const getErrors = callable<[], VPNError[]>("get_errors");
 const clearErrors = callable<[], boolean>("clear_errors");
 
@@ -773,9 +791,13 @@ function StatusRows({ status, separator }: { status: ConnectionStatus; separator
 function SettingsTab() {
   const [settings, setSettings] = useState<PluginSettings | null>(null);
   const [repairing, setRepairing] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     getSettings().then(setSettings).catch((e) => console.error("Failed to load settings:", e));
+    checkForUpdates(false).then(setUpdateInfo).catch((e) => console.error("Update check failed:", e));
   }, []);
 
   const update = async <K extends keyof PluginSettings>(key: K, value: PluginSettings[K]) => {
@@ -799,7 +821,51 @@ function SettingsTab() {
     }
   };
 
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    try {
+      const res = await checkForUpdates(true);
+      setUpdateInfo(res);
+      if (!res.success) {
+        toaster.toast({ title: "Ошибка проверки", body: res.error ?? "Не удалось проверить обновления" });
+      } else if (res.update_available && res.latest_version) {
+        toaster.toast({ title: "Доступно обновление", body: `v${res.latest_version}` });
+      } else {
+        toaster.toast({ title: "VPN Deck актуален", body: `Версия v${res.current_version}` });
+      }
+    } catch (e) {
+      toaster.toast({ title: "Ошибка", body: String(e) });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    setUpdating(true);
+    try {
+      const res = await installUpdate(updateInfo?.download_url ?? null);
+      if (!res.success) {
+        toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
+        return;
+      }
+      toaster.toast({ title: "Обновлено", body: `v${res.version ?? ""} — Decky перезапускается…` });
+    } catch (e) {
+      toaster.toast({ title: "Ошибка обновления", body: String(e) });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   if (!settings) return null;
+  let versionDesc = "Проверка версии…";
+  if (updateInfo) {
+    if (updateInfo.update_available && updateInfo.latest_version) {
+      versionDesc = `Текущая: v${updateInfo.current_version} → доступна v${updateInfo.latest_version}`;
+    } else {
+      versionDesc = `Установлена v${updateInfo.current_version} (актуальная)`;
+    }
+  }
+
   return (
     <>
       <ToggleField
@@ -809,11 +875,38 @@ function SettingsTab() {
         onChange={(v) => update("restore_on_boot", v)}
       />
       <ToggleField
+        label="Автообновление при запуске"
+        description="Автоматически устанавливать новые релизы VPN Deck при старте системы"
+        checked={settings.auto_update}
+        onChange={(v) => update("auto_update", v)}
+      />
+      <ToggleField
         label="VLESS: только IPv4"
         description={`DNS ${settings.vless_dns_server} через прокси. Выключите, если сервер умеет IPv6`}
         checked={settings.vless_ipv4_only}
         onChange={(v) => update("vless_ipv4_only", v)}
       />
+      {updateInfo?.update_available && updateInfo.latest_version ? (
+        <ButtonItem
+          layout="inline"
+          label={`Обновить до v${updateInfo.latest_version}`}
+          description={versionDesc}
+          disabled={updating}
+          onClick={handleInstallUpdate}
+        >
+          {updating ? "Обновление…" : "Обновить"}
+        </ButtonItem>
+      ) : (
+        <ButtonItem
+          layout="inline"
+          label="Обновления плагина"
+          description={versionDesc}
+          disabled={checkingUpdate}
+          onClick={handleCheckUpdate}
+        >
+          {checkingUpdate ? "Проверка…" : "Проверить"}
+        </ButtonItem>
+      )}
       <ButtonItem
         layout="inline"
         label="Восстановить симлинки AWG"
@@ -1230,6 +1323,8 @@ function Content() {
   const [errorCount, setErrorCount] = useState(0);
   const [probes, setProbes] = useState<DiagnosticsProbe[] | null>(null);
   const [probesLoading, setProbesLoading] = useState<boolean>(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updating, setUpdating] = useState<boolean>(false);
 
   const refreshConfigs = useCallback(async () => {
     try {
@@ -1300,9 +1395,31 @@ function Content() {
     }
   }, []);
 
+  const handleQuickUpdate = useCallback(async () => {
+    if (!updateInfo?.update_available) return;
+    setUpdating(true);
+    try {
+      const res = await installUpdate(updateInfo.download_url);
+      if (!res.success) {
+        toaster.toast({ title: "Ошибка обновления", body: res.error ?? "Не удалось обновить" });
+        return;
+      }
+      toaster.toast({ title: "Обновлено", body: `v${res.version ?? ""} — Decky перезапускается…` });
+    } catch (e) {
+      toaster.toast({ title: "Ошибка обновления", body: String(e) });
+    } finally {
+      setUpdating(false);
+    }
+  }, [updateInfo]);
+
   useEffect(() => {
     refreshConfigs();
     loadErrors();
+    checkForUpdates(false)
+      .then((res) => {
+        if (res.success && res.update_available) setUpdateInfo(res);
+      })
+      .catch((e) => console.error("Background update check failed:", e));
 
     const configsInterval = setInterval(refreshConfigs, 3000);
     const errorsInterval = setInterval(loadErrors, 10000);
@@ -1315,6 +1432,21 @@ function Content() {
 
   return (
     <>
+      {updateInfo?.update_available && updateInfo.latest_version && (
+        <PanelSection title="Обновление">
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              description={`Текущая v${updateInfo.current_version} → новая v${updateInfo.latest_version}`}
+              disabled={updating}
+              onClick={handleQuickUpdate}
+            >
+              {updating ? "Обновление…" : `Обновить до v${updateInfo.latest_version}`}
+            </ButtonItem>
+          </PanelSectionRow>
+        </PanelSection>
+      )}
+
       <PanelSection title="VPN Конфиги">
         {configs.length === 0 && (
           <PanelSectionRow>

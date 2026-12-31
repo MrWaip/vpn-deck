@@ -26,11 +26,12 @@ from .subscription import (
 )
 from .subscription_probe import probe_vless_servers
 from .tunnels import AwgBackend, SingBoxBackend, TunnelBackend, TunnelController
+from .updater import PluginUpdater
 
 __all__ = [
     "AwgBackend", "BinaryManager", "CommandRunner", "ConfigImportError", "ConfigKind",
     "ConfigManager", "ConnectionStatus", "Diagnostics", "ImportPlan", "Json", "LanImportServer", "NetworkWatcher",
-    "OpResult", "ServiceManager", "Settings", "SingBoxBackend", "SingBoxManager",
+    "OpResult", "PluginUpdater", "ServiceManager", "Settings", "SingBoxBackend", "SingBoxManager",
     "StatusProbe", "StoredConfig", "Server", "SubscriptionConfig", "curl_fetcher", "detect_lan_ipv4",
     "fastest_server", "parse_subscription", "probe_vless_servers", "sort_servers", "SubprocessRunner", "TunnelBackend", "TunnelController",
     "TunnelError", "USER_EDITABLE", "VpnDeckError", "is_online", "check_import_text", "plan_import",

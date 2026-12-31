@@ -22,6 +22,7 @@ from vpn_deck import (
     SubscriptionConfig,
     Diagnostics,
     NetworkWatcher,
+    PluginUpdater,
     ServiceManager,
     Settings,
     SingBoxBackend,
@@ -131,8 +132,10 @@ class Plugin:
             import_fn=self._import_lan_text,
             vpn_state_fn=self._active_config_name,
         )
+        self.updater = PluginUpdater(runner=d.runner)
         self._stop = threading.Event()
         self._restore_thread: Optional[threading.Thread] = None
+        self._auto_update_thread: Optional[threading.Thread] = None
 
     def record_error(self, operation: str, error_type: str, message: str, details: Optional[Json] = None):
         """Добавляет ошибку в историю"""
@@ -155,6 +158,25 @@ class Plugin:
         if result is not None and not result.success:
             self.record_error("restore", "ServiceError", result.error or "unknown")
 
+    def _maybe_auto_update(self) -> None:
+        if not self.settings.get("auto_update"):
+            return
+        # Wait briefly for Wi-Fi / restore before checking GitHub Releases.
+        if self._stop.wait(10.0):
+            return
+        if not self._online():
+            return
+        info = self.updater.check(force=False)
+        if not info.get("success") or not info.get("update_available"):
+            return
+        decky.logger.info(f"Auto-updating vpn-deck to {info.get('latest_version')}")
+        res = self.updater.install(
+            download_url=info.get("download_url"),
+            stop_vpn_fn=self.controller.suspend_active,
+        )
+        if not res.get("success"):
+            self.record_error("auto_update", "UpdateError", str(res.get("error") or "unknown"))
+
     # Asyncio-compatible long-running code, executed in a task when the plugin is loaded
     async def _main(self):
         decky.logger.info("VPN Deck plugin initialized")
@@ -168,6 +190,8 @@ class Plugin:
         self.watcher.start()
         self._restore_thread = threading.Thread(target=self._restore, name="vpn-deck-restore", daemon=True)
         self._restore_thread.start()
+        self._auto_update_thread = threading.Thread(target=self._maybe_auto_update, name="vpn-deck-autoupdate", daemon=True)
+        self._auto_update_thread.start()
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
@@ -178,6 +202,8 @@ class Plugin:
         await asyncio.to_thread(self.watcher.stop)
         if self._restore_thread is not None:
             await asyncio.to_thread(self._restore_thread.join, 90)
+        if self._auto_update_thread is not None:
+            await asyncio.to_thread(self._auto_update_thread.join, 10)
 
     # Function called after `_unload` during uninstall, utilize this to clean up processes and other remnants of your
     # plugin that may remain on the system
@@ -458,6 +484,24 @@ class Plugin:
             return {"success": False, "error": f"Unknown setting: {key}"}
         self.settings.set(key, value)
         return {"success": True, "error": None}
+
+    # ── updates ──────────────────────────────────────────────────────
+
+    @_rpc
+    async def check_for_updates(self, force: Any = False) -> Json:
+        if isinstance(force, dict):
+            force = bool(force.get("force", False))
+        return await asyncio.to_thread(self.updater.check, bool(force))
+
+    @_rpc
+    async def install_update(self, download_url: Any = None) -> Json:
+        if isinstance(download_url, dict):
+            download_url = download_url.get("download_url")
+        url = str(download_url) if isinstance(download_url, str) and download_url else None
+        res = await asyncio.to_thread(self.updater.install, url, self.controller.suspend_active)
+        if not res.get("success"):
+            self.record_error("install_update", "UpdateError", str(res.get("error") or "unknown"))
+        return res
 
     # ── errors ───────────────────────────────────────────────────────
 

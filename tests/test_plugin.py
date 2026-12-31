@@ -104,7 +104,8 @@ class PluginTest(unittest.TestCase):
                 self.assertFalse(run(call(arg))["success"])
 
     def test_settings(self):
-        self.assertEqual(set(run(self.plugin.get_settings())), {"restore_on_boot", "vless_dns_server", "vless_ipv4_only"})
+        self.assertEqual(set(run(self.plugin.get_settings())),
+                         {"restore_on_boot", "vless_dns_server", "vless_ipv4_only", "auto_update"})
         self.assertTrue(run(self.plugin.set_setting({"key": "restore_on_boot", "value": False}))["success"])
         self.assertFalse(run(self.plugin.get_settings())["restore_on_boot"])
         self.assertFalse(run(self.plugin.set_setting("last_active", "x"))["success"])  # internal

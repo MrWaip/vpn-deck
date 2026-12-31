@@ -336,6 +336,92 @@ class E2E(unittest.TestCase):
             run(self.plugin.delete_vpn_config("lanvless"))
         self.assertFalse(run(self.plugin.get_lan_import_status())["active"])
 
+    # ── In-app updater & install.sh ──────────────────────────────────
+    def test_updater_and_install_script(self):
+        import json as _json
+        import shutil
+        import tempfile
+        import zipfile
+        from vpn_deck.updater import PluginUpdater
+
+        tmp = tempfile.mkdtemp(prefix="e2e-upd-")
+        plugin_dir = os.path.join(tmp, "vpn-deck")
+        os.makedirs(os.path.join(plugin_dir, "dist"))
+        os.makedirs(os.path.join(plugin_dir, "bin"))
+        with open(os.path.join(plugin_dir, "package.json"), "w") as f:
+            _json.dump({"name": "vpn-deck", "version": "3.1.0"}, f)
+        with open(os.path.join(plugin_dir, "plugin.json"), "w") as f:
+            _json.dump({"name": "vpn-deck"}, f)
+        with open(os.path.join(plugin_dir, "main.py"), "w") as f:
+            f.write("# v3.1.0\n")
+
+        # Serve mock GitHub release JSON + valid plugin zip from srv netns HTTP server (:8081).
+        release_zip = os.path.join(CFG, "sub", "vpn-deck-release.zip")
+        release_json = os.path.join(CFG, "sub", "latest.json")
+        try:
+            with zipfile.ZipFile(release_zip, "w") as zf:
+                zf.writestr("vpn-deck/plugin.json", _json.dumps({"name": "vpn-deck"}))
+                zf.writestr("vpn-deck/package.json", _json.dumps({"name": "vpn-deck", "version": "4.0.0"}))
+                zf.writestr("vpn-deck/main.py", "# v4.0.0\n")
+                zf.writestr("vpn-deck/dist/index.js", "// v4\n")
+                zf.writestr("vpn-deck/bin/awg-quick", "#!/bin/sh\n")
+            with open(release_json, "w") as f:
+                _json.dump({
+                    "tag_name": "v4.0.0",
+                    "html_url": "http://198.51.100.1:8081/release",
+                    "body": "Test release",
+                    "assets": [
+                        {"name": "vpn-deck.zip", "browser_download_url": "http://198.51.100.1:8081/vpn-deck-release.zip"},
+                    ],
+                }, f)
+
+            restarted: List[bool] = []
+            orig_updater = self.plugin.updater
+            self.plugin.updater = PluginUpdater(
+                runner=self.plugin.runner,
+                plugin_dir=plugin_dir,
+                releases_api_url="http://198.51.100.1:8081/latest.json",
+                restart_fn=lambda: restarted.append(True),
+            )
+            try:
+                # Start VPN first: updater must download while VPN is up, then stop VPN cleanly
+                # while keeping last_active so restore_on_boot brings it back after restart.
+                self.start("vtcp")
+                self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
+
+                checked = run(self.plugin.check_for_updates(True))
+                self.assertTrue(checked["success"], checked)
+                self.assertTrue(checked["update_available"])
+                self.assertEqual(checked["latest_version"], "4.0.0")
+
+                installed = run(self.plugin.install_update())
+                self.assertTrue(installed["success"], installed)
+                self.assertEqual(restarted, [True])
+                self.assertEqual(self.active(), [])
+                self.assertEqual(self.plugin.settings.get("last_active"), "vtcp")
+                with open(os.path.join(plugin_dir, "package.json")) as f:
+                    self.assertEqual(_json.load(f)["version"], "4.0.0")
+            finally:
+                self.plugin.updater = orig_updater
+
+            # Verify one-liner install.sh against the same mock zip into an isolated HOME.
+            fake_home = os.path.join(tmp, "home")
+            os.makedirs(os.path.join(fake_home, "homebrew", "plugins"))
+            env = dict(os.environ, HOME=fake_home, VPN_DECK_ZIP_URL="http://198.51.100.1:8081/vpn-deck-release.zip",
+                       VPN_DECK_SKIP_RESTART="1")
+            res = subprocess.run(["bash", os.path.join(os.getcwd(), "install.sh")],
+                                 env=env, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+            installed_pkg = os.path.join(fake_home, "homebrew", "plugins", "vpn-deck", "package.json")
+            self.assertTrue(os.path.isfile(installed_pkg))
+            with open(installed_pkg) as f:
+                self.assertEqual(_json.load(f)["version"], "4.0.0")
+        finally:
+            for p in (release_zip, release_json):
+                if os.path.exists(p):
+                    os.unlink(p)
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

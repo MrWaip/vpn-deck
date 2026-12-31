@@ -1,0 +1,178 @@
+"""Unit tests for in-app plugin updater and auto-update."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import unittest
+import zipfile
+from typing import Any, List
+
+from tests.fakes import FakeBinaries, FakeRunner, tmpdir
+from tests.test_tunnels import make_configs
+from vpn_deck import Diagnostics, ServiceManager, Settings, SingBoxManager
+from vpn_deck.runner import CommandResult
+from vpn_deck.singbox_manager import SingBoxPaths
+from vpn_deck.updater import (
+    PluginUpdater,
+    extract_validated_zip,
+    is_newer,
+    parse_version,
+    replace_plugin_dir,
+)
+
+from main import Deps, Plugin
+
+
+def run(coro: Any) -> Any:
+    return asyncio.run(coro)
+
+
+def make_plugin_zip(path: str, version: str = "4.0.0", wrap_dir: str = "vpn-deck",
+                    extra_entries: dict[str, str] | None = None,
+                    omit_main: bool = False) -> str:
+    prefix = f"{wrap_dir}/" if wrap_dir else ""
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(f"{prefix}plugin.json", json.dumps({"name": "vpn-deck"}))
+        zf.writestr(f"{prefix}package.json", json.dumps({"name": "vpn-deck", "version": version}))
+        if not omit_main:
+            zf.writestr(f"{prefix}main.py", f"# version {version}\n")
+        zf.writestr(f"{prefix}dist/index.js", "// bundle\n")
+        zf.writestr(f"{prefix}bin/awg-quick", "#!/bin/sh\n")
+        if extra_entries:
+            for name, content in extra_entries.items():
+                zf.writestr(name, content)
+    return path
+
+
+class VersionCompareTest(unittest.TestCase):
+    def test_parse_and_compare_semver(self):
+        self.assertEqual(parse_version("v3.1.0"), (3, 1, 0))
+        self.assertEqual(parse_version("4.2.10"), (4, 2, 10))
+        self.assertIsNone(parse_version("not-a-version"))
+        self.assertTrue(is_newer("v3.2.0", "3.1.0"))
+        self.assertTrue(is_newer("4.0.0", "3.9.9"))
+        self.assertFalse(is_newer("v3.1.0", "3.1.0"))
+        self.assertFalse(is_newer("v3.0.9", "3.1.0"))
+
+
+class ZipAndReplaceTest(unittest.TestCase):
+    def test_extracts_wrapped_zip_and_sets_bin_executable(self):
+        base = tmpdir("updater-zip")
+        zpath = make_plugin_zip(os.path.join(base, "vpn-deck.zip"), version="4.1.0")
+        staging = os.path.join(base, "stage")
+        extract_validated_zip(zpath, staging)
+        self.assertTrue(os.path.isfile(os.path.join(staging, "main.py")))
+        self.assertTrue(os.path.isfile(os.path.join(staging, "dist", "index.js")))
+        mode = os.stat(os.path.join(staging, "bin", "awg-quick")).st_mode
+        self.assertTrue(bool(mode & 0o111))
+
+    def test_rejects_zip_slip(self):
+        base = tmpdir("updater-slip")
+        zpath = make_plugin_zip(
+            os.path.join(base, "evil.zip"),
+            extra_entries={"vpn-deck/../../etc/evil": "boom"},
+        )
+        with self.assertRaises(ValueError):
+            extract_validated_zip(zpath, os.path.join(base, "stage"))
+
+    def test_rejects_incomplete_archive(self):
+        base = tmpdir("updater-bad")
+        zpath = make_plugin_zip(os.path.join(base, "bad.zip"), omit_main=True)
+        with self.assertRaises(ValueError):
+            extract_validated_zip(zpath, os.path.join(base, "stage"))
+
+    def test_replace_plugin_dir_swaps_cleanly(self):
+        base = tmpdir("updater-swap")
+        target = os.path.join(base, "vpn-deck")
+        staging = os.path.join(base, "staging")
+        os.makedirs(target)
+        with open(os.path.join(target, "marker.txt"), "w") as f:
+            f.write("old")
+        os.makedirs(staging)
+        with open(os.path.join(staging, "marker.txt"), "w") as f:
+            f.write("new")
+        replace_plugin_dir(staging, target)
+        with open(os.path.join(target, "marker.txt")) as f:
+            self.assertEqual(f.read(), "new")
+        self.assertFalse(os.path.exists(staging))
+
+
+class UpdaterPluginTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.base = tmpdir("updater-plugin")
+        self.plugin_dir = os.path.join(self.base, "plugin")
+        os.makedirs(os.path.join(self.plugin_dir, "dist"))
+        os.makedirs(os.path.join(self.plugin_dir, "bin"))
+        with open(os.path.join(self.plugin_dir, "package.json"), "w") as f:
+            json.dump({"name": "vpn-deck", "version": "3.1.0"}, f)
+        with open(os.path.join(self.plugin_dir, "plugin.json"), "w") as f:
+            json.dump({"name": "vpn-deck"}, f)
+        with open(os.path.join(self.plugin_dir, "main.py"), "w") as f:
+            f.write("# old\n")
+
+        self.zip_fixture = make_plugin_zip(os.path.join(self.base, "release.zip"), version="4.0.0")
+        release_json = json.dumps({
+            "tag_name": "v4.0.0",
+            "html_url": "https://github.com/MrWaip/vpn-deck/releases/tag/v4.0.0",
+            "body": "QR import and VLESS ping",
+            "assets": [
+                {"name": "vpn-deck.zip", "browser_download_url": "https://example.test/vpn-deck.zip"},
+            ],
+        })
+
+        def handle_curl(argv: Any) -> CommandResult:
+            if "-o" in argv:
+                out_path = argv[argv.index("-o") + 1]
+                with open(self.zip_fixture, "rb") as src, open(out_path, "wb") as dst:
+                    dst.write(src.read())
+                return CommandResult(0, "", "")
+            return CommandResult(0, release_json, "")
+
+        binaries = FakeBinaries({"awg": "/bin/awg", "awg-quick": None, "sing-box": None})
+        self.runner = FakeRunner({
+            ("/bin/awg", "show", "interfaces"): CommandResult(0, "", ""),
+            ("curl",): handle_curl,
+        })
+        self.restarted: List[bool] = []
+        self.plugin = Plugin(Deps(
+            binary_manager=binaries,
+            config_manager=make_configs(),
+            service_manager=ServiceManager(binaries, self.runner),
+            singbox_manager=SingBoxManager(binaries, SingBoxPaths(run_dir=f"{self.base}/run", log_dir=self.base),
+                                           self.runner),
+            settings=Settings(f"{self.base}/settings.json"),
+            runner=self.runner,
+            diagnostics=Diagnostics(),
+        ))
+        self.plugin.updater = PluginUpdater(
+            runner=self.runner,
+            plugin_dir=self.plugin_dir,
+            restart_fn=lambda: self.restarted.append(True),
+        )
+
+    def test_check_and_install_update(self):
+        info = run(self.plugin.check_for_updates(True))
+        self.assertTrue(info["success"], info)
+        self.assertTrue(info["update_available"])
+        self.assertEqual(info["current_version"], "3.1.0")
+        self.assertEqual(info["latest_version"], "4.0.0")
+
+        # Cached second call does not re-hit curl.
+        calls_before = len(self.runner.called("curl"))
+        cached = run(self.plugin.check_for_updates(False))
+        self.assertEqual(len(self.runner.called("curl")), calls_before)
+        self.assertEqual(cached["latest_version"], "4.0.0")
+
+        # Install downloads, validates, replaces plugin_dir, and triggers restart.
+        res = run(self.plugin.install_update())
+        self.assertTrue(res["success"], res)
+        self.assertEqual(res["version"], "4.0.0")
+        self.assertEqual(self.restarted, [True])
+        with open(os.path.join(self.plugin_dir, "package.json")) as f:
+            self.assertEqual(json.load(f)["version"], "4.0.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

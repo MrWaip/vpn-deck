@@ -160,6 +160,16 @@ class TunnelController:
             self._forget(cfg)
             return result
 
+    def suspend_active(self) -> None:
+        """Stops any running tunnel without clearing `last_active` intent.
+        Used before applying a plugin update so restore_on_boot brings it back."""
+        with self.lock:
+            self.generation += 1
+            for cfg in self.running():
+                stopped = self._backend(cfg).stop(cfg.interface)
+                if not stopped.success:
+                    decky.logger.warning(f"Suspend stop failed for {cfg.name}: {stopped.error}")
+
     def release(self, name: str) -> None:
         """Before deleting a config: stop it if running and drop the intent."""
         with self.lock:

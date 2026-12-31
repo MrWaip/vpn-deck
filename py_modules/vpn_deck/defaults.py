@@ -65,3 +65,9 @@ RESTORE_WAIT_SEC = 180
 LAN_IMPORT_PORT = 8787
 LAN_IMPORT_IDLE_SEC = 300.0
 LAN_IMPORT_MAX_BODY_BYTES = MAX_IMPORT_BYTES * 2
+
+# ── Plugin self-updater ─────────────────────────────────────────────
+UPDATE_RELEASES_API_URL = "https://api.github.com/repos/MrWaip/vpn-deck/releases/latest"
+UPDATE_CHECK_TTL_SEC = 6 * 3600.0
+UPDATE_MAX_ZIP_BYTES = 120 * 1024 * 1024
+AUTO_UPDATE = False
