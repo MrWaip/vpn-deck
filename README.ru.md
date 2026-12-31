@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/logo.png" alt="VPN Deck — VPN для Steam Deck и SteamOS" width="88" height="88">
+  <a href="https://mrwaip.github.io/vpn-deck/ru/"><img src="docs/media/mark.svg" alt="VPN Deck — VPN для Steam Deck и SteamOS" width="88" height="88"></a>
   <h1>VPN Deck</h1>
   <p><strong>Отсканировал QR. Выбрал быстрый сервер. Включил VPN.</strong></p>
   <p>

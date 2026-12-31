@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/logo.png" alt="VPN Deck — Steam Deck VPN plugin" width="88" height="88">
+  <a href="https://mrwaip.github.io/vpn-deck/"><img src="docs/media/mark.svg" alt="VPN Deck — Steam Deck VPN plugin" width="88" height="88"></a>
   <h1>VPN Deck</h1>
   <p><strong>Scan QR. Pick the fastest server. Flip the toggle.</strong></p>
   <p>
