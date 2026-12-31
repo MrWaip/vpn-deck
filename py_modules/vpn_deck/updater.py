@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import os
-import py_compile
 import re
 import shutil
 import stat
@@ -38,7 +37,7 @@ REQUIRED_FILES = (
     "bin/amneziawg-go",
     "bin/sing-box",
 )
-VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 ALLOWED_RELEASE_HOSTS = (
     "github.com",
     "objects.githubusercontent.com",
@@ -63,16 +62,34 @@ def _validate_download_url(url: str, releases_api_url: str) -> None:
             raise ValueError("Update URL does not belong to MrWaip/vpn-deck")
 
 
-def parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
+def _version_key(raw: str) -> Optional[Tuple[int, int, int, int, Tuple[Tuple[int, int, str], ...]]]:
+    """SemVer 2.0 sort key: stable releases sort above pre-releases of the same core version."""
     match = VERSION_RE.match(raw.strip())
     if not match:
         return None
-    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    prerelease = match.group(4)
+    if not prerelease:
+        return (major, minor, patch, 1, ())
+    parts: List[Tuple[int, int, str]] = []
+    for ident in prerelease.split("."):
+        if ident.isdigit():
+            parts.append((0, int(ident), ""))
+        else:
+            parts.append((1, 0, ident))
+    return (major, minor, patch, 0, tuple(parts))
+
+
+def parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
+    key = _version_key(raw)
+    if key is None:
+        return None
+    return (key[0], key[1], key[2])
 
 
 def is_newer(latest: str, current: str) -> bool:
-    lat = parse_version(latest)
-    cur = parse_version(current)
+    lat = _version_key(latest)
+    cur = _version_key(current)
     if lat is None or cur is None:
         return False
     return lat > cur
@@ -207,8 +224,9 @@ def _verify_staged_python(staging_dir: str) -> None:
     for path in targets:
         if os.path.isfile(path):
             try:
-                py_compile.compile(path, doraise=True)
-            except py_compile.PyCompileError as e:
+                with open(path, "rb") as source:
+                    compile(source.read(), path, "exec", dont_inherit=True)
+            except SyntaxError as e:
                 raise ValueError(f"Staged Python syntax check failed: {e}")
 
 
@@ -279,23 +297,65 @@ class PluginUpdater:
         releases_api_url: str = defaults.UPDATE_RELEASES_API_URL,
         restart_fn: Optional[Callable[[], None]] = None,
         clock: Callable[[], float] = time.time,
+        report_restart_error: Optional[Callable[[str], None]] = None,
     ) -> None:
         self.runner = runner
         self.plugin_dir = plugin_dir or getattr(decky, "DECKY_PLUGIN_DIR", os.getcwd())
         self.releases_api_url = releases_api_url
-        self.restart_fn = restart_fn or self._default_restart
+        self.restart_fn = restart_fn
+        self.report_restart_error = report_restart_error
+        self._restart_pending = threading.Event()
         self.clock = clock
         self._lock = threading.Lock()
         self._install_lock = threading.Lock()
         self._cached: Optional[Json] = None
         self._cached_at: float = 0.0
 
-    def _default_restart(self) -> None:
-        def _delayed() -> None:
-            time.sleep(1.0)
-            self.runner.run(["systemctl", "restart", "plugin_loader"], timeout=30)
+    def _recover(self, error: Exception, swapped: bool, resume: Optional[Callable[[], None]]) -> str:
+        message = f"Update failed: {error}"
+        if swapped:
+            backup = prev_backup_dir(self.plugin_dir)
+            try:
+                # Keep the backup intact if either rename fails.
+                parent = os.path.dirname(os.path.abspath(self.plugin_dir))
+                with tempfile.TemporaryDirectory(dir=parent, prefix=".vpn-deck-failed-") as tmp:
+                    failed = os.path.join(tmp, "new")
+                    os.rename(self.plugin_dir, failed)
+                    try:
+                        os.rename(backup, self.plugin_dir)
+                    except OSError:
+                        os.rename(failed, self.plugin_dir)
+                        raise
+            except OSError as exc:
+                message += f". Rollback failed: {exc}"
+        if resume is not None:
+            try:
+                resume()
+            except Exception as exc:
+                message += f". VPN recovery failed: {exc}"
+        decky.logger.error(message)
+        return message
 
-        threading.Thread(target=_delayed, name="vpn-deck-restart", daemon=True).start()
+    def _default_restart(self, resume: Optional[Callable[[], None]]) -> None:
+        def _delayed() -> None:
+            # Give Decky time to deliver the RPC response before restarting itself.
+            time.sleep(1.0)
+            try:
+                result = self.runner.run(["systemctl", "--no-block", "restart", "plugin_loader"], timeout=30)
+                if not result.ok:
+                    raise RuntimeError(result.stderr or "Decky restart request failed")
+            except Exception as exc:
+                message = self._recover(exc, True, resume)
+                self._restart_pending.clear()
+                if self.report_restart_error:
+                    self.report_restart_error(message)
+
+        self._restart_pending.set()
+        try:
+            threading.Thread(target=_delayed, name="vpn-deck-restart", daemon=True).start()
+        except Exception:
+            self._restart_pending.clear()
+            raise
 
     def current_version(self) -> str:
         return read_current_version(self.plugin_dir)
@@ -406,8 +466,9 @@ class PluginUpdater:
         self,
         download_url: Optional[str] = None,
         stop_vpn_fn: Optional[Callable[[], Optional[OpResult]]] = None,
+        resume_vpn_fn: Optional[Callable[[], None]] = None,
     ) -> Json:
-        if not self._install_lock.acquire(blocking=False):
+        if self._restart_pending.is_set() or not self._install_lock.acquire(blocking=False):
             return {
                 "success": False,
                 "error": "Update is already in progress",
@@ -415,7 +476,7 @@ class PluginUpdater:
                 "restarting": False,
             }
         try:
-            return self._install_locked(download_url=download_url, stop_vpn_fn=stop_vpn_fn)
+            return self._install_locked(download_url, stop_vpn_fn, resume_vpn_fn)
         finally:
             self._install_lock.release()
 
@@ -423,6 +484,7 @@ class PluginUpdater:
         self,
         download_url: Optional[str] = None,
         stop_vpn_fn: Optional[Callable[[], Optional[OpResult]]] = None,
+        resume_vpn_fn: Optional[Callable[[], None]] = None,
     ) -> Json:
         target_version: Optional[str] = None
         url = download_url
@@ -476,11 +538,12 @@ class PluginUpdater:
             try:
                 extract_validated_zip(zip_path, staging_dir)
                 _verify_staged_python(staging_dir)
-            except ValueError as e:
+                _ensure_bin_executable(staging_dir)
+            except (OSError, ValueError) as e:
                 return {"success": False, "error": str(e), "version": target_version, "restarting": False}
 
             detected_version = read_current_version(staging_dir)
-            if target_version and parse_version(detected_version) != parse_version(target_version):
+            if target_version and _version_key(detected_version) != _version_key(target_version):
                 return {
                     "success": False,
                     "error": f"Archive version ({detected_version}) does not match release ({target_version})",
@@ -489,37 +552,26 @@ class PluginUpdater:
                 }
             installed_version = target_version if (detected_version == "0.0.0" and target_version) else detected_version
 
-            # Archive is downloaded and verified; now stop active VPN cleanly before swapping binaries.
-            if stop_vpn_fn is not None:
-                try:
-                    stop_res = stop_vpn_fn()
-                except Exception as e:
-                    return {
-                        "success": False,
-                        "error": f"Failed to stop active VPN before update: {e}",
-                        "version": target_version,
-                        "restarting": False,
-                    }
-                if isinstance(stop_res, OpResult) and not stop_res.success:
-                    return {
-                        "success": False,
-                        "error": f"Failed to stop active VPN before update: {stop_res.error}",
-                        "version": target_version,
-                        "restarting": False,
-                    }
-
+            swapped = False
             try:
+                if stop_vpn_fn is not None:
+                    stop_res = stop_vpn_fn()
+                    if stop_res is not None and not stop_res.success:
+                        raise RuntimeError(stop_res.error or "Failed to stop VPN")
                 replace_plugin_dir(staging_dir, self.plugin_dir, keep_backup=True)
-                _ensure_bin_executable(self.plugin_dir)
-            except Exception as e:
-                return {"success": False, "error": f"Failed to install update: {e}", "version": target_version, "restarting": False}
-
-            with self._lock:
-                self._cached = None
-                self._cached_at = 0.0
+                swapped = True
+                with self._lock:
+                    self._cached = None
+                    self._cached_at = 0.0
+                if self.restart_fn is None:
+                    self._default_restart(resume_vpn_fn)
+                else:
+                    self.restart_fn()
+            except Exception as exc:
+                error = self._recover(exc, swapped, resume_vpn_fn)
+                return {"success": False, "error": error, "version": target_version, "restarting": False}
 
             decky.logger.info(f"Updated vpn-deck to {installed_version}, restarting plugin_loader")
-            self.restart_fn()
             return {
                 "success": True,
                 "error": None,

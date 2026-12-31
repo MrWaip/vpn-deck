@@ -917,7 +917,7 @@ function SettingsTab() {
         toaster.toast({ title: "Update error", body: res.error ?? "Failed to update" });
         return;
       }
-      toaster.toast({ title: "Updated", body: `v${res.version ?? ""} — Decky is restarting…` });
+      toaster.toast({ title: "Update staged", body: `v${res.version ?? ""} — requesting Decky restart…` });
     } catch (e) {
       if (aliveRef.current) toaster.toast({ title: "Update error", body: String(e) });
     } finally {
@@ -1487,7 +1487,7 @@ function Content() {
         toaster.toast({ title: "Update error", body: res.error ?? "Failed to update" });
         return;
       }
-      toaster.toast({ title: "Updated", body: `v${res.version ?? ""} — Decky is restarting…` });
+      toaster.toast({ title: "Update staged", body: `v${res.version ?? ""} — requesting Decky restart…` });
     } catch (e) {
       toaster.toast({ title: "Update error", body: String(e) });
     } finally {

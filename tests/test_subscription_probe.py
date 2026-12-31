@@ -115,6 +115,32 @@ class SubscriptionProbePluginTest(unittest.TestCase):
         )
         self.plugin = Plugin(self.deps)
 
+    def test_pinned_hysteria_subscription_cannot_connect_without_verification(self):
+        self.runner.on("curl", stdout="hy2://pass@198.51.100.1/?insecure=1&pinSHA256=" + "ab"*32)
+        self.assertTrue(run(self.plugin.import_text("sub", "https://sub.example/s"))["success"])
+        result = self.plugin.controller.connect("sub")
+        self.assertFalse(result.success)
+        self.assertIn("pinSHA256", result.error)
+
+    def test_switching_to_unsupported_pinsha256_server_rejects_before_save_or_reload(self):
+        from unittest import mock
+
+        good = LINK_NL
+        bad_hy = "hy2://pass@198.51.100.9/?insecure=1&pinSHA256=" + "ab" * 32 + "#PinnedHY2"
+        self.runner.on("curl", stdout=f"{good}\n{bad_hy}")
+        self.assertTrue(run(self.plugin.import_text("sub", "https://sub.example/s"))["success"])
+
+        with mock.patch.object(self.plugin.controller, "reload") as reload_mock:
+            res = run(self.plugin.set_subscription_server("sub", "PinnedHY2"))
+
+        self.assertFalse(res["success"])
+        self.assertIn("pinSHA256", res["error"])
+        reload_mock.assert_not_called()
+        stored = self.plugin._subscription("sub")
+        self.assertIsNotNone(stored)
+        assert stored is not None
+        self.assertEqual(stored.server, "nl")
+
     def test_ping_persists_sorts_and_survives_reload(self):
         self.assertTrue(run(self.plugin.import_text("sub", "https://sub.example/s"))["success"])
 

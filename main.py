@@ -46,8 +46,8 @@ from vpn_deck import (
 )
 from vpn_deck import defaults as _defaults
 from vpn_deck.lan_import import is_ignored_dev
-from vpn_deck.singbox import hysteria2_label, vless_label
-from vpn_deck.subscription import VALID_SORT_MODES, find_server
+from vpn_deck.singbox import hysteria2_label, share_link_outbound, vless_label
+from vpn_deck.subscription import VALID_SORT_MODES, find_server, reconcile_servers
 
 import decky
 
@@ -134,7 +134,10 @@ class Plugin:
             import_fn=self._import_lan_text,
             vpn_state_fn=self._active_config_name,
         )
-        self.updater = PluginUpdater(runner=d.runner)
+        self.updater = PluginUpdater(
+            runner=d.runner,
+            report_restart_error=lambda msg: self.record_error("restart", "UpdateError", msg),
+        )
         self._sub_lock = threading.Lock()
         self._stop = threading.Event()
         self._restore_thread: Optional[threading.Thread] = None
@@ -175,6 +178,7 @@ class Plugin:
                     return
             if self._stop.is_set():
                 return
+            start_gen = self.controller.generation
             # Never tear down an active session when restore_on_boot is off.
             if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
                 decky.logger.info("Skipping auto-update while VPN is active and restore_on_boot is disabled")
@@ -182,24 +186,12 @@ class Plugin:
             info = self.updater.check(force=False)
             if not info.get("success") or not info.get("update_available"):
                 return
-            if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
+            if self.controller.running_interfaces() and (
+                not self.settings.get("restore_on_boot") or self.controller.generation != start_gen
+            ):
                 return
             decky.logger.info(f"Auto-updating vpn-deck to {info.get('latest_version')}")
-            aborted_active = [False]
-
-            def stop_for_auto_update() -> OpResult:
-                with self.controller.lock:
-                    if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
-                        aborted_active[0] = True
-                        return OpResult.fail("VPN became active during auto-update")
-                    return self.controller.suspend_active()
-
-            res = self.updater.install(
-                stop_vpn_fn=stop_for_auto_update,
-            )
-            if aborted_active[0]:
-                decky.logger.info("Aborted auto-update because VPN became active during download")
-                return
+            res = self._install_update(automatic=True, expected_generation=start_gen)
             if not res.get("success"):
                 self.record_error("auto_update", "UpdateError", str(res.get("error") or "unknown"))
         except Exception as e:
@@ -366,18 +358,17 @@ class Plugin:
         if not refresh and sub.servers:
             return self._subscription_payload(sub, list(sub.servers))
         servers = parse_subscription(await asyncio.to_thread(self.fetch, sub.url))
-        valid_names = {s.name for s in servers}
 
         def apply_refresh(latest: SubscriptionConfig) -> SubscriptionConfig:
-            picked = find_server(servers, latest.server)
+            picked, kept_pings, kept_favs = reconcile_servers(latest, servers)
             return SubscriptionConfig(
                 url=latest.url,
-                server=latest.server,
+                server=picked.name if picked is not None else latest.server,
                 link=picked.link if picked is not None else latest.link,
                 servers=tuple(servers),
-                pings={k: v for k, v in latest.pings.items() if k in valid_names},
+                pings=kept_pings,
                 checked_at=latest.checked_at,
-                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                favorites=kept_favs,
                 sort_by=latest.sort_by,
             )
 
@@ -411,19 +402,18 @@ class Plugin:
             servers = list(sub.servers)
 
         pings = await asyncio.to_thread(self.probe_servers, servers, probe_url)
-        valid_names = {s.name for s in servers}
         now = time.time()
 
         def apply_pings(latest: SubscriptionConfig) -> SubscriptionConfig:
-            picked = find_server(servers, latest.server)
+            picked, _, kept_favs = reconcile_servers(latest, servers)
             return SubscriptionConfig(
                 url=latest.url,
-                server=latest.server,
+                server=picked.name if picked is not None else latest.server,
                 link=picked.link if picked is not None else latest.link,
                 servers=tuple(servers),
                 pings=pings,
                 checked_at=now,
-                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                favorites=kept_favs,
                 sort_by=latest.sort_by,
             )
 
@@ -489,17 +479,20 @@ class Plugin:
         picked = find_server(servers, server)
         if picked is None:
             return {"success": False, "error": f"Server '{server}' not found in subscription"}
-        valid_names = {s.name for s in servers}
+        # Validate outbound options (e.g. unsupported pinSHA256 / transport) before
+        # persisting the selection or stopping an active VPN tunnel.
+        share_link_outbound(picked.link)
 
         def apply_pick(latest: SubscriptionConfig) -> SubscriptionConfig:
+            _, kept_pings, kept_favs = reconcile_servers(latest, servers)
             return SubscriptionConfig(
                 url=latest.url,
                 server=picked.name,
                 link=picked.link,
                 servers=tuple(servers),
-                pings={k: v for k, v in latest.pings.items() if k in valid_names},
+                pings=kept_pings,
                 checked_at=latest.checked_at,
-                favorites=tuple(f for f in latest.favorites if f in valid_names),
+                favorites=kept_favs,
                 sort_by=latest.sort_by,
             )
 
@@ -563,9 +556,47 @@ class Plugin:
             force = bool(force.get("force", False))
         return await asyncio.to_thread(self.updater.check, bool(force))
 
+    def _install_update(self, automatic: bool = False, expected_generation: Optional[int] = None) -> Json:
+        suspended: Optional[tuple[str, int]] = None
+        skipped = False
+
+        def suspend() -> OpResult:
+            nonlocal suspended, skipped
+            with self.controller.lock:
+                user_activated = (
+                    expected_generation is not None
+                    and self.controller.generation != expected_generation
+                )
+                if self._stop.is_set() or (
+                    automatic
+                    and self.controller.running_interfaces()
+                    and (not self.settings.get("restore_on_boot") or user_activated)
+                ):
+                    skipped = True
+                    return OpResult.fail("Update cancelled before stopping VPN")
+                active = self._active_config_name()
+                try:
+                    return self.controller.suspend_active()
+                finally:
+                    if active:
+                        suspended = (active, self.controller.generation)
+
+        def resume() -> None:
+            if suspended is None or self._stop.is_set():
+                return
+            result = self.controller.ensure_up(*suspended)
+            if result is not None and not result.success:
+                raise RuntimeError(result.error or "Failed to reconnect VPN")
+
+        result = self.updater.install(stop_vpn_fn=suspend, resume_vpn_fn=resume)
+        if automatic and skipped:
+            decky.logger.info("Skipped auto-update because VPN became active or plugin is unloading")
+            return {"success": True, "restarting": False}
+        return result
+
     @_rpc
     async def install_update(self) -> Json:
-        res = await asyncio.to_thread(self.updater.install, None, self.controller.suspend_active)
+        res = await asyncio.to_thread(self._install_update)
         if not res.get("success"):
             self.record_error("install_update", "UpdateError", str(res.get("error") or "unknown"))
         return res
@@ -630,7 +661,10 @@ class Plugin:
         server: Optional[str],
         reject_hooks: bool,
         allow_overwrite: bool,
+        is_cancelled: Optional[Callable[[], bool]] = None,
     ) -> Json:
+        if is_cancelled is not None and is_cancelled():
+            return {"success": False, "error": "Import session was closed"}
         if not allow_overwrite:
             existing = self.config_manager.find(name)
             if existing is not None:
@@ -647,6 +681,8 @@ class Plugin:
             reject_hooks=reject_hooks,
         )
         with self._sub_lock:
+            if is_cancelled is not None and is_cancelled():
+                return {"success": False, "error": "Import session was closed"}
             # Re-check atomically under lock so two concurrent LAN imports cannot silently overwrite each other.
             if not allow_overwrite:
                 existing_locked = self.config_manager.find(name)
@@ -704,6 +740,7 @@ class Plugin:
         mtu: Optional[int],
         server: Optional[str],
         overwrite: bool = False,
+        is_cancelled: Optional[Callable[[], bool]] = None,
     ) -> Json:
         if not name or len(name) > 12:
             return {"success": False, "error": "Config name must be 1 to 12 characters"}
@@ -715,6 +752,7 @@ class Plugin:
                 server=server,
                 reject_hooks=True,
                 allow_overwrite=overwrite,
+                is_cancelled=is_cancelled,
             )
         except ConfigImportError as e:
             return {"success": False, "error": str(e)}

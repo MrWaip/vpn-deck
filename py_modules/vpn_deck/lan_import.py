@@ -362,11 +362,19 @@ async function runInspect(sourceFilename) {
 
 rawEl.addEventListener("input", () => {
   clearTimeout(timer);
+  lastInspection = null;
+  submitBtn.disabled = true;
+  overwriteWrap.classList.add("hidden");
+  overwriteCheck.checked = false;
   timer = setTimeout(() => runInspect(null), 400);
 });
 rawEl.addEventListener("paste", () => {
   clearTimeout(timer);
   nameTouched = false;
+  lastInspection = null;
+  submitBtn.disabled = true;
+  overwriteWrap.classList.add("hidden");
+  overwriteCheck.checked = false;
   timer = setTimeout(() => runInspect(null), 20);
 });
 nameEl.addEventListener("input", () => {
@@ -468,7 +476,7 @@ class _QuietThreadingHTTPServer(ThreadingHTTPServer):
 
 
 InspectFn = Callable[[str, Optional[str]], Json]
-ImportFn = Callable[[str, str, Optional[int], Optional[str], bool], Json]
+ImportFn = Callable[[str, str, Optional[int], Optional[str], bool, Callable[[], bool]], Json]
 VpnStateFn = Callable[[], Optional[str]]
 
 
@@ -537,7 +545,7 @@ class LanImportServer:
         remaining = self.idle_timeout_sec - (self.clock() - self._last_activity)
         return max(0, int(remaining))
 
-    def _build_handler(self, expected_token: str) -> type[BaseHTTPRequestHandler]:
+    def _build_handler(self, expected_token: str, stop_event: threading.Event) -> type[BaseHTTPRequestHandler]:
         parent = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -650,6 +658,9 @@ class LanImportServer:
                     return
 
                 if sub == "/import":
+                    if stop_event.is_set():
+                        self._send_json(HTTPStatus.GONE, {"success": False, "error": "Import session was closed"})
+                        return
                     name = str(data.get("name", "")).strip()
                     text = str(data.get("text", ""))
                     mtu_raw = data.get("mtu")
@@ -657,15 +668,16 @@ class LanImportServer:
                     server_raw = data.get("server")
                     server = str(server_raw) if isinstance(server_raw, str) and server_raw else None
                     overwrite = bool(data.get("overwrite", False))
-                    res = parent.import_fn(name, text, mtu, server, overwrite)
+                    res = parent.import_fn(name, text, mtu, server, overwrite, stop_event.is_set)
                     if res.get("success"):
                         with parent._lock:
-                            parent._imported.append({
-                                "name": str(res.get("name") or name),
-                                "kind": str(res.get("kind") or ""),
-                                "label": str(res.get("label") or ""),
-                                "at": time.time(),
-                            })
+                            if parent._token == expected_token and not stop_event.is_set():
+                                parent._imported.append({
+                                    "name": str(res.get("name") or name),
+                                    "kind": str(res.get("kind") or ""),
+                                    "label": str(res.get("label") or ""),
+                                    "at": time.time(),
+                                })
                     self._send_json(HTTPStatus.OK, res)
                     return
 
@@ -722,9 +734,9 @@ class LanImportServer:
                 }
 
             token = self._new_token()
-            httpd = self._bind_server(host, self._build_handler(token))
-            port = int(httpd.server_address[1])
             stop_event = threading.Event()
+            httpd = self._bind_server(host, self._build_handler(token, stop_event))
+            port = int(httpd.server_address[1])
 
             with self._lock:
                 self._httpd = httpd

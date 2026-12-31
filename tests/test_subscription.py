@@ -135,6 +135,62 @@ class ImportTest(unittest.TestCase):
 
 
 class RefreshTest(unittest.TestCase):
+    def test_hysteria_before_legacy_vless_keeps_selection_and_stats(self):
+        link = DE.split("#")[0]
+        rotated = link.replace(UUID, "99999999-2222-3333-4444-555555555555")
+        body = b64(f"hy2://pass@hy.example:443\n{rotated}\nhysteria2://pass@other.example:443#Frankfurt\n{DE}")
+        for name in ("Сервер 1", "Server 1"):
+            with self.subTest(name=name):
+                old = SubscriptionConfig(
+                    URL, name, link, servers=(Server(name, link), Server("Frankfurt", DE)),
+                    favorites=(name, "Frankfurt"), pings={name: 42, "Frankfurt": None},
+                )
+                updated = refresh(SubscriptionConfig.loads(old.dumps()), lambda _: body)
+                self.assertEqual((updated.server, updated.link), ("Server 1", rotated))
+                self.assertEqual(updated.servers[1], Server("Server 1", rotated))
+                self.assertEqual(updated.servers[3], Server("Frankfurt", DE))
+                self.assertEqual(updated.favorites, ("Server 1", "Frankfurt"))
+                self.assertEqual(updated.pings, {"Server 1": 42, "Frankfurt": None})
+                self.assertEqual(SubscriptionConfig.loads(updated.dumps()), updated)
+
+    def test_hysteria_cannot_take_explicit_legacy_name_without_cache(self):
+        named = DE.split("#")[0] + "#Сервер%201"
+        hy = "hy2://pass@hy.example:443#Сервер%201"
+        old = SubscriptionConfig(URL, "Сервер 1", named)
+        updated = refresh(SubscriptionConfig.loads(old.dumps()), lambda _: f"{hy}\n{named}")
+        self.assertEqual(updated.link, named)
+        self.assertEqual(updated.servers[0], Server("Сервер 1 (2)", hy))
+
+    def test_cached_mixed_subscription_keeps_hysteria_choice_after_renumbering(self):
+        hy = "hy2://pass@hy.example:443"
+        vless = DE.split("#")[0]
+        old = SubscriptionConfig(
+            URL, "Server 1", hy, servers=(Server("Server 1", hy), Server("Server 2", vless)),
+            favorites=("Server 1",), pings={"Server 1": 83, "Server 2": 14},
+        )
+        rotated = hy.replace("pass", "changed")
+        updated = refresh(SubscriptionConfig.loads(old.dumps()), lambda _: f"{rotated}\n{vless}")
+        self.assertEqual(updated.link, rotated)
+        self.assertEqual(updated.favorites, (updated.server,))
+        self.assertEqual(updated.pings, {updated.server: 83, "Server 1": 14})
+
+    def test_adding_same_named_vless_does_not_hijack_selected_hysteria2(self):
+        hy = "hy2://pass@hy.example:443#Frankfurt"
+        old = SubscriptionConfig(
+            URL,
+            "Frankfurt",
+            hy,
+            servers=(Server("Frankfurt", hy),),
+            favorites=("Frankfurt",),
+            pings={"Frankfurt": 55},
+        )
+        # Provider adds a VLESS server with the exact same #Frankfurt label.
+        updated = refresh(old, lambda _: f"{DE}\n{hy}")
+        self.assertEqual(updated.server, "Frankfurt (2)")
+        self.assertEqual(updated.link, hy)
+        self.assertEqual(updated.favorites, ("Frankfurt (2)",))
+        self.assertEqual(updated.pings, {"Frankfurt (2)": 55})
+
     def test_legacy_unnamed_server_follows_rotation_without_cache(self):
         link = DE.split("#")[0]
         rotated = link.replace("de.example", "new.example")

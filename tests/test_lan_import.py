@@ -160,7 +160,7 @@ class LanImportPluginTest(unittest.TestCase):
         srv = LanImportServer(
             runner=self.runner,
             inspect_fn=lambda text, filename: {"success": True},
-            import_fn=lambda name, text, mtu, server, overwrite: {"success": True},
+            import_fn=lambda name, text, mtu, server, overwrite, is_cancelled: {"success": True},
             vpn_state_fn=lambda: None,
             preferred_port=0,
             bind_host="127.0.0.1",
@@ -301,6 +301,48 @@ class LanImportPluginTest(unittest.TestCase):
         self.assertIn("busy", res["error"])
         # Original AWG config must remain intact on disk.
         self.assertEqual(run(self.plugin.get_vpn_config("live")), orig_content)
+
+    def test_slow_lan_import_cancelled_when_session_closes_does_not_save_or_leak(self):
+        import threading
+
+        started = run(self.plugin.start_lan_import())
+        url = started["url"]
+        entered = threading.Event()
+        release = threading.Event()
+        orig_fetch = self.plugin.fetch
+
+        def slow_fetch(sub_url: str) -> str:
+            entered.set()
+            release.wait(timeout=5)
+            return "vless://11111111-2222-3333-4444-555555555555@198.51.100.10:443?type=tcp#SlowSrv"
+
+        self.plugin.fetch = slow_fetch
+        try:
+            response_holder: list[dict[str, Any]] = []
+
+            def do_import() -> None:
+                _, body = http_req(f"{url}/import", {"name": "ghost", "text": "https://sub.example/slow"})
+                response_holder.append(json.loads(body))
+
+            t = threading.Thread(target=do_import)
+            t.start()
+            self.assertTrue(entered.wait(timeout=5))
+
+            # Close QR modal and open a brand new session while the old import is still fetching.
+            run(self.plugin.stop_lan_import())
+            restarted = run(self.plugin.start_lan_import())
+            self.assertTrue(restarted["active"])
+
+            # Now let the slow fetch from session 1 finish.
+            release.set()
+            t.join(timeout=5)
+        finally:
+            self.plugin.fetch = orig_fetch
+
+        self.assertEqual(len(response_holder), 1)
+        self.assertFalse(response_holder[0]["success"])
+        self.assertIsNone(run(self.plugin.get_vpn_config("ghost")))
+        self.assertEqual(run(self.plugin.get_lan_import_status())["imported"], [])
 
     def test_unload_stops_lan_import(self):
         started = run(self.plugin.start_lan_import())

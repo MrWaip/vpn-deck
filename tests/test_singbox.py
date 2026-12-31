@@ -173,12 +173,37 @@ class Hysteria2Test(unittest.TestCase):
         self.assertEqual(out["password"], "secret")
         self.assertEqual(hysteria2_label(link), "Hysteria2")
 
+    def test_hysteria2_port_hopping_in_authority(self):
+        link = "hy2://user:pass@hy2.example:123,5000-6000/?sni=cdn.example#Tokyo"
+        out = build_proxy_config(link, "vd-hy2", server_ip="203.0.113.2")["outbounds"][0]
+        self.assertEqual(out["server"], "203.0.113.2")
+        self.assertEqual(out["password"], "user:pass")
+        self.assertEqual(out["server_ports"], ["123:123", "5000:6000"])
+        self.assertNotIn("server_port", out)
+        self.assertEqual(out["tls"]["server_name"], "cdn.example")
+
+        ipv6 = hysteria2_outbound("hysteria2://pass@[2001:db8::1]:1000-2000/")
+        self.assertEqual(ipv6["server"], "2001:db8::1")
+        self.assertEqual(ipv6["server_ports"], ["1000:2000"])
+        self.assertEqual(hysteria2_outbound("hy2://pass@[2001:db8::1]/")["server_port"], 443)
+
+    def test_hysteria2_rejects_unsupported_certificate_pin(self):
+        for query in ("pinSHA256=" + "ab" * 32, "insecure=1&pinSHA256=" + "ab" * 32, "pinsha256="):
+            with self.subTest(query=query), self.assertRaisesRegex(ConfigImportError, "pinSHA256"):
+                hysteria2_label("hy2://pass@hy2.example:443/?" + query)
+
     def test_hysteria2_errors(self):
         for bad in (
             "hy2://hy2.example:443",  # missing password
             "hy2://pass@hy2.example:443?obfs=salamander",  # missing obfs-password
             "hy2://pass@hy2.example:443?obfs=unknown&obfs-password=x",
             "hy2://pass@hy2.example:443?mport=abc",
+            "hy2://pass@hy2.example:443?mport=65535-65536",
+            "hy2://pass@hy2.example:0",
+            "hy2://pass@hy2.example:443,0",
+            "hy2://pass@hy2.example:443,,8443",
+            "hy2://pass@hy2.example:1000-999",
+            "hy2://pass@hy2.example:443-8443?mport=123",
             "hy2://pass@hy2.example:443?upmbps=0",
         ):
             with self.subTest(link=bad):

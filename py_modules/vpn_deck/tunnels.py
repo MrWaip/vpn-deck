@@ -96,7 +96,11 @@ class SingBoxBackend:
             if host:
                 direct.append(host)
         if cfg.kind in (ConfigKind.VLESS, ConfigKind.HYSTERIA2, ConfigKind.SUBSCRIPTION):
-            server = share_link_server(content)
+            try:
+                server = share_link_server(content)
+            except ConfigImportError as exc:
+                # A refreshed subscription can contain unsupported link options.
+                return OpResult.fail(str(exc))
             server_ip = None if is_ip(server) else self.resolver(server)
             if not is_ip(server) and server_ip is None:
                 return OpResult.fail(f"Failed to resolve server address: {server}")

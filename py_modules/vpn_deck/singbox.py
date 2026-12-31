@@ -163,21 +163,18 @@ def vless_label(link: str) -> str:
 # ── hysteria2:// / hy2:// ───────────────────────────────────────────
 
 def _parse_hy2_ports(raw: str) -> List[str]:
-    """Converts Hysteria2 `mport` syntax (`20000-30000,40000`) to sing-box `server_ports` (`20000:30000`)."""
+    """Convert Hysteria2 multi-port notation to sing-box server_ports."""
     ports: List[str] = []
     for part in raw.split(","):
         token = part.strip()
-        if not token:
-            continue
-        if "-" in token:
-            start, end = token.split("-", 1)
-            if not (start.isdigit() and end.isdigit()):
-                raise ConfigImportError(f"Invalid Hysteria2 port range: {token}")
-            ports.append(f"{int(start)}:{int(end)}")
-        elif token.isdigit():
-            ports.append(f"{int(token)}:{int(token)}")
-        else:
+        match = re.fullmatch(r"([0-9]{1,5})(?:-([0-9]{1,5}))?", token)
+        if not match:
             raise ConfigImportError(f"Invalid Hysteria2 port specification: {token}")
+        start = int(match[1])
+        end = int(match[2] or match[1])
+        if not 1 <= start <= end <= 65535:
+            raise ConfigImportError(f"Invalid Hysteria2 port range: {token}")
+        ports.append(f"{start}:{end}")
     return ports
 
 
@@ -190,9 +187,15 @@ def hysteria2_outbound(link: str, server_ip: Optional[str] = None) -> Json:
     try:
         url = urlsplit(link)
         server = url.hostname
-        port = url.port or 443
+        # url.port accepts only a single integer. Skip userinfo and bracketed IPv6.
+        authority = url.netloc.rsplit("@", 1)[-1].rsplit("]", 1)[-1]
+        raw_port = authority.partition(":")[2]
+        hopping = "," in raw_port or "-" in raw_port
+        port = None if hopping else url.port
     except ValueError:
         raise ConfigImportError("Corrupt Hysteria2 link")
+    if port == 0:
+        raise ConfigImportError("Invalid Hysteria2 port: 0")
     if not server:
         raise ConfigImportError("Hysteria2 link is missing server address")
     if url.username is None:
@@ -206,6 +209,15 @@ def hysteria2_outbound(link: str, server_ip: Optional[str] = None) -> Json:
         raise ConfigImportError("Hysteria2 link is missing auth password")
 
     p = _params(url.query)
+    # HY2 pins the complete certificate. A public-key pin is not interchangeable.
+    if any(key.lower() == "pinsha256" for key in p):
+        raise ConfigImportError(
+            "Hysteria2 pinSHA256 certificate verification is unsupported. "
+            "Cannot connect without verifying the requested certificate fingerprint."
+        )
+    if hopping and p.get("mport"):
+        raise ConfigImportError("Conflicting Hysteria2 port ranges in address and mport")
+    multi_port = raw_port if hopping else p.get("mport")
     tls: Json = {"enabled": True, "server_name": p.get("sni") or server}
     if p.get("alpn"):
         tls["alpn"] = [a.strip() for a in p["alpn"].split(",") if a.strip()]
@@ -216,7 +228,6 @@ def hysteria2_outbound(link: str, server_ip: Optional[str] = None) -> Json:
         "type": "hysteria2",
         "tag": PROXY_TAG,
         "server": server_ip if server_ip and not is_ip(server) else server,
-        "server_port": port,
         "password": password,
         "tls": tls,
     }
@@ -230,10 +241,10 @@ def hysteria2_outbound(link: str, server_ip: Optional[str] = None) -> Json:
             raise ConfigImportError("Hysteria2 salamander obfs requires obfs-password")
         out["obfs"] = {"type": "salamander", "password": obfs_password}
 
-    if p.get("mport"):
-        server_ports = _parse_hy2_ports(p["mport"])
-        if server_ports:
-            out["server_ports"] = server_ports
+    if multi_port:
+        out["server_ports"] = _parse_hy2_ports(multi_port)
+    if not hopping:
+        out["server_port"] = port or 443
 
     for param_key, out_key in (("upmbps", "up_mbps"), ("downmbps", "down_mbps")):
         raw_val = p.get(param_key, "")

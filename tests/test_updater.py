@@ -10,7 +10,9 @@ import zipfile
 from typing import Any, List
 
 from tests.fakes import FakeBinaries, FakeRunner, tmpdir
-from tests.test_tunnels import make_configs
+from tests.test_tunnels import FakeBackend, make_configs
+from unittest import mock
+from vpn_deck.models import ConfigKind
 from vpn_deck import Diagnostics, ServiceManager, Settings, SingBoxManager
 from vpn_deck.runner import CommandResult
 from vpn_deck.singbox_manager import SingBoxPaths
@@ -59,6 +61,9 @@ class VersionCompareTest(unittest.TestCase):
         self.assertIsNone(parse_version("not-a-version"))
         self.assertTrue(is_newer("v3.2.0", "3.1.0"))
         self.assertTrue(is_newer("4.0.0", "3.9.9"))
+        self.assertTrue(is_newer("4.0.0", "4.0.0-rc.1"))
+        self.assertTrue(is_newer("4.0.0-rc.2", "4.0.0-rc.1"))
+        self.assertFalse(is_newer("4.0.0-rc.1", "4.0.0"))
         self.assertFalse(is_newer("v3.1.0", "3.1.0"))
         self.assertFalse(is_newer("v3.0.9", "3.1.0"))
 
@@ -204,6 +209,7 @@ class UpdaterPluginTest(unittest.TestCase):
             runner=self.runner,
             plugin_dir=self.plugin_dir,
             restart_fn=lambda: self.restarted.append(True),
+            report_restart_error=self.plugin.updater.report_restart_error,
         )
 
     def test_check_and_install_update(self):
@@ -230,6 +236,56 @@ class UpdaterPluginTest(unittest.TestCase):
         self.assertTrue(os.path.isdir(prev_backup_dir(self.plugin_dir)))
         self.plugin.updater.cleanup_previous_backup()
         self.assertFalse(os.path.exists(prev_backup_dir(self.plugin_dir)))
+
+    def _connect_home(self) -> List[str]:
+        log: List[str] = []
+        controller = self.plugin.controller
+        controller.backends[ConfigKind.AWG] = FakeBackend(log)
+        controller.configs.write("home", "[Interface]\n[Peer]\n")
+        self.assertTrue(controller.connect("home").success)
+        log.clear()
+        return log
+
+    def test_permission_failure_before_suspend(self):
+        log = self._connect_home()
+        with mock.patch("vpn_deck.updater._ensure_bin_executable", side_effect=PermissionError("chmod")):
+            res = run(self.plugin.install_update())
+        self.assertFalse(res["success"])
+        self.assertEqual(log, [])
+        self.assertEqual(self.plugin.updater.current_version(), "3.1.0")
+
+    def test_swap_failure_reconnects_even_without_boot_restore(self):
+        log = self._connect_home()
+        self.plugin.settings.set("restore_on_boot", False)
+        with mock.patch("vpn_deck.updater.replace_plugin_dir", side_effect=OSError("disk full")):
+            res = run(self.plugin.install_update())
+        self.assertFalse(res["success"])
+        self.assertEqual(log, ["stop vd-home", "start home"])
+        self.assertEqual(self.restarted, [])
+
+    def test_restart_failure_rolls_back_before_reconnecting(self):
+        log = self._connect_home()
+        self.plugin.updater.restart_fn = mock.Mock(side_effect=RuntimeError("restart failed"))
+        res = run(self.plugin.install_update())
+        self.assertFalse(res["success"])
+        self.assertEqual(self.plugin.updater.current_version(), "3.1.0")
+        self.assertEqual(log, ["stop vd-home", "start home"])
+
+    def test_delayed_restart_failure_respects_user_disconnect(self):
+        log = self._connect_home()
+        self.plugin.updater.restart_fn = None
+        self.runner.on("systemctl", rc=1, stderr="restart failed")
+        with mock.patch("vpn_deck.updater.threading.Thread") as thread, \
+             mock.patch("vpn_deck.updater.time.sleep"):
+            res = self.plugin._install_update()
+            self.assertTrue(res["success"])
+            self.assertFalse(self.plugin._install_update()["success"])
+            self.plugin.controller.disconnect("home")
+            thread.call_args.kwargs["target"]()
+        self.assertEqual(self.plugin.updater.current_version(), "3.1.0")
+        self.assertNotIn("start home", log)
+        self.assertIn("restart failed", self.plugin.errors[-1]["message"])
+        self.assertFalse(self.plugin.updater._restart_pending.is_set())
 
     def test_rejects_untrusted_download_url_and_flag_injection(self):
         for bad_url in (

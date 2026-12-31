@@ -22,7 +22,8 @@ from .errors import ConfigImportError
 from .runner import CommandRunner
 
 Fetcher = Callable[[str], str]
-SUPPORTED_SCHEMES = ("vless://", "hysteria2://", "hy2://")
+_HY2_SCHEMES = ("hysteria2://", "hy2://")
+SUPPORTED_SCHEMES = ("vless://", *_HY2_SCHEMES)
 VALID_SORT_MODES = ("speed", "original")
 
 
@@ -137,24 +138,113 @@ def _link_label(link: str) -> str:
     return unquote(link.partition("#")[2]).strip()
 
 
+def _link_proto(link: str) -> str:
+    return "hy2" if link.lower().startswith(_HY2_SCHEMES) else "vless"
+
+
+def _name_servers(links: Sequence[str]) -> List[Server]:
+    """Reserve VLESS identifiers from pre-Hysteria subscriptions, retaining provider order."""
+    used: Set[str] = set()
+    names = [""] * len(links)
+    hy2_indices: List[int] = []
+    for idx, link in enumerate(links):
+        if link.lower().startswith(_HY2_SCHEMES):
+            hy2_indices.append(idx)
+            continue
+        names[idx] = _unique_name(_link_label(link), idx + 1 - len(hy2_indices), used)
+    for number, idx in enumerate(hy2_indices, 1):
+        label = _link_label(links[idx]) or f"Hysteria2 {number}"
+        names[idx] = _unique_name(label, number, used)
+    return [Server(name, link) for name, link in zip(names, links)]
+
+
 def _legacy_server_names(selected: Server, servers: Sequence[Server]) -> Dict[str, str]:
-    """Translate generated identifiers only. Explicit provider labels are user data."""
+    """Migrate translated names and older caches numbered across all protocols."""
     def legacy_number(server: Server) -> Optional[str]:
         match = re.fullmatch(r"Сервер ([1-9][0-9]*)(?: \([0-9]+\))?", server.name)
         return match.group(1) if match and not _link_label(server.link) else None
 
     renamed: Dict[str, str] = {}
-    if any(legacy_number(s) for s in servers):
-        # Replay the parser's suffix rules when a real label collides with "Server N".
-        used: Set[str] = set()
-        for idx, server in enumerate(servers, 1):
-            renamed[server.name] = _unique_name(_link_label(server.link), idx, used)
+    if servers and any(legacy_number(s) or s.link.lower().startswith(_HY2_SCHEMES) for s in servers):
+        canonical = _name_servers([s.link for s in servers])
+        if [s.name for s in servers] != [s.name for s in canonical]:
+            renamed = {old.name: new.name for old, new in zip(servers, canonical) if old.name != new.name}
 
     # Older releases stored only the selection, without a cached list.
     number = legacy_number(selected)
     if number and selected.name not in renamed:
         renamed[selected.name] = f"Server {number}"
     return renamed
+
+
+def reconcile_servers(
+    old: SubscriptionConfig,
+    new_servers: Sequence[Server],
+) -> Tuple[Optional[Server], Dict[str, Optional[int]], Tuple[str, ...]]:
+    """Maps stored selection, pings, and favorites onto a freshly parsed server list
+    without letting a newly added VLESS server hijack an existing Hysteria2 choice
+    (or vice versa) when both share the same provider label."""
+    old_by_name: Dict[str, Server] = {s.name: s for s in old.servers}
+    if old.server not in old_by_name:
+        old_by_name[old.server] = Server(old.server, old.link)
+
+    new_by_name: Dict[str, Server] = {s.name: s for s in new_servers}
+    name_map: Dict[str, str] = {}
+    claimed_new: Set[str] = set()
+
+    # Pass 1: keep exact name matches when protocol matches.
+    for old_name, old_srv in old_by_name.items():
+        candidate = new_by_name.get(old_name)
+        if candidate is not None and _link_proto(candidate.link) == _link_proto(old_srv.link):
+            name_map[old_name] = candidate.name
+            claimed_new.add(candidate.name)
+
+    # Pass 2: match renamed servers (e.g. Hysteria2 "Frankfurt" -> "Frankfurt (2)"
+    # after a VLESS "Frankfurt" was added) by exact link first, then (proto, label).
+    for old_name, old_srv in old_by_name.items():
+        if old_name in name_map:
+            continue
+        proto = _link_proto(old_srv.link)
+        old_label = _link_label(old_srv.link)
+        matched: Optional[Server] = None
+        for cand in new_servers:
+            if cand.name in claimed_new or _link_proto(cand.link) != proto:
+                continue
+            if cand.link == old_srv.link:
+                matched = cand
+                break
+        if matched is None and old_label:
+            for cand in new_servers:
+                if cand.name in claimed_new or _link_proto(cand.link) != proto:
+                    continue
+                if _link_label(cand.link) == old_label:
+                    matched = cand
+                    break
+        if matched is not None:
+            name_map[old_name] = matched.name
+            claimed_new.add(matched.name)
+
+    selected_name = name_map.get(old.server)
+    selected_srv = new_by_name.get(selected_name) if selected_name is not None else None
+
+    valid_names = set(new_by_name)
+    new_pings: Dict[str, Optional[int]] = {}
+    for k, v in old.pings.items():
+        mapped = name_map.get(k)
+        if mapped is not None and mapped in valid_names:
+            new_pings[mapped] = v
+        elif k not in old_by_name and k in valid_names:
+            new_pings[k] = v
+
+    new_favs_list: List[str] = []
+    seen_favs: Set[str] = set()
+    for fav in old.favorites:
+        mapped = name_map.get(fav) if fav in old_by_name else (fav if fav in valid_names else None)
+        if mapped is not None and mapped in valid_names and mapped not in seen_favs:
+            seen_favs.add(mapped)
+            new_favs_list.append(mapped)
+
+    return selected_srv, new_pings, tuple(new_favs_list)
 
 
 def _has_plain_links(text: str) -> bool:
@@ -330,16 +420,11 @@ def parse_subscription(body: str) -> List[Server]:
         if xray_decoded is not None:
             return xray_decoded
 
-    servers: List[Server] = []
-    used: Set[str] = set()
-    for line in text.splitlines():
-        line = line.strip()
-        if line.lower().startswith(SUPPORTED_SCHEMES):
-            raw_name = _link_label(line)
-            servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=line))
-    if not servers:
+    lines = (line.strip() for line in text.splitlines())
+    links = [line for line in lines if line.lower().startswith(SUPPORTED_SCHEMES)]
+    if not links:
         raise ConfigImportError("No supported servers (VLESS / Hysteria2) found in subscription")
-    return servers
+    return _name_servers(links)
 
 
 def find_server(servers: Sequence[Server], name: str) -> Optional[Server]:
@@ -405,15 +490,12 @@ def curl_fetcher(runner: CommandRunner) -> Fetcher:
 def refresh(cfg: SubscriptionConfig, fetch: Fetcher) -> SubscriptionConfig:
     """Current link for the stored server; raises if fetching or lookup fails."""
     servers = parse_subscription(fetch(cfg.url))
-    server = find_server(servers, cfg.server)
+    server, kept_pings, kept_favs = reconcile_servers(cfg, servers)
     if server is None:
         raise ConfigImportError(f"Server '{cfg.server}' is no longer in the subscription")
-    valid_names = {s.name for s in servers}
-    kept_pings = {k: v for k, v in cfg.pings.items() if k in valid_names}
-    kept_favs = tuple(f for f in cfg.favorites if f in valid_names)
     return SubscriptionConfig(
         url=cfg.url,
-        server=cfg.server,
+        server=server.name,
         link=server.link,
         servers=tuple(servers),
         pings=kept_pings,
