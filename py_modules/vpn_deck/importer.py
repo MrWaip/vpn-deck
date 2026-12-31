@@ -28,7 +28,7 @@ from .defaults import (
 )
 from .errors import ConfigImportError
 from .models import ConfigKind, ImportPlan
-from .singbox import validate_user_singbox, vless_label
+from .singbox import hysteria2_label, validate_user_singbox, vless_label
 from .subscription import SubscriptionConfig, find_server, is_subscription_url, parse_subscription
 
 # awg-quick runs these through `eval` as root.
@@ -38,9 +38,9 @@ HOOK_KEYS = {"preup": "PreUp", "postup": "PostUp", "predown": "PreDown", "postdo
 def check_import_text(text: str) -> str:
     """Limits for text pasted into the import field."""
     if len(text.encode("utf-8")) > MAX_IMPORT_BYTES:
-        raise ConfigImportError("Текст больше 1 МБ, это не похоже на конфиг")
+        raise ConfigImportError("Text exceeds 1 MB; this does not look like a config")
     if not text.strip():
-        raise ConfigImportError("Вставьте ссылку, URL подписки или конфиг")
+        raise ConfigImportError("Paste a share link, subscription URL, or config")
     return text
 
 
@@ -59,13 +59,13 @@ def read_import_file(path: str) -> str:
     with open(path, "rb") as f:
         raw = f.read(MAX_IMPORT_BYTES + 1)
     if len(raw) > MAX_IMPORT_BYTES:
-        raise ConfigImportError("Файл больше 1 МБ, это не похоже на конфиг")
+        raise ConfigImportError("File exceeds 1 MB; this does not look like a config")
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise ConfigImportError("Файл не в кодировке UTF-8")
+        raise ConfigImportError("File is not valid UTF-8")
     if not text.strip():
-        raise ConfigImportError("Файл пустой")
+        raise ConfigImportError("File is empty")
     return text
 
 
@@ -77,7 +77,7 @@ def _b64url_decode(data: str) -> bytes:
     try:
         return base64.b64decode(data, altchars=b"-_", validate=True)
     except (ValueError, binascii.Error):
-        raise ConfigImportError("Ссылка vpn:// повреждена: не base64")
+        raise ConfigImportError("Corrupt vpn:// link: invalid base64")
 
 
 def _inflate_limited(data: bytes) -> bytes:
@@ -85,9 +85,9 @@ def _inflate_limited(data: bytes) -> bytes:
     try:
         out = d.decompress(data, MAX_IMPORT_BYTES + 1)
     except zlib.error:
-        raise ConfigImportError("Ссылка vpn:// повреждена: не удалось распаковать")
+        raise ConfigImportError("Corrupt vpn:// link: decompression failed")
     if len(out) > MAX_IMPORT_BYTES or d.unconsumed_tail:
-        raise ConfigImportError("Ссылка vpn:// распаковывается в слишком большой объём")
+        raise ConfigImportError("Corrupt vpn:// link: decompressed payload is too large")
     return out
 
 
@@ -107,7 +107,7 @@ def _decode_vpn_payload(blob: bytes) -> Dict[str, Any]:
     else:
         obj = _json_object(blob)
     if obj is None:
-        raise ConfigImportError("Ссылка vpn:// повреждена: внутри не JSON")
+        raise ConfigImportError("Corrupt vpn:// link: payload is not JSON")
     return obj
 
 
@@ -147,12 +147,12 @@ def decode_vpn_uri(uri: str) -> str:
     """Returns the AmneziaWG/WireGuard config carried by a vpn:// link."""
     uri = uri.strip()
     if not uri.lower().startswith("vpn://"):
-        raise ConfigImportError("Ссылка должна начинаться с vpn://")
+        raise ConfigImportError("Link must start with vpn://")
     obj = _decode_vpn_payload(_b64url_decode(uri[len("vpn://"):]))
     containers = _containers(obj)
     if not containers:
         raise ConfigImportError(
-            "В ссылке vpn:// нет конфига AmneziaWG/WireGuard (другие протоколы Amnezia не поддерживаются)")
+            "No AmneziaWG/WireGuard config in vpn:// link (other Amnezia protocols are not supported)")
 
     dns1 = obj["dns1"] if _is_ipv4(obj.get("dns1")) else AMNEZIA_FALLBACK_DNS[0]
     dns2 = obj["dns2"] if _is_ipv4(obj.get("dns2")) else AMNEZIA_FALLBACK_DNS[1]
@@ -193,7 +193,7 @@ def inspect_awg_conf(content: str) -> AwgConfInfo:
     sections = parse_conf_sections(content)
     iface_kv = next((kv for name, kv in sections if name == "interface"), None)
     if iface_kv is None or not any(name == "peer" for name, _ in sections):
-        raise ConfigImportError("Это не конфиг AmneziaWG/WireGuard: нужны секции [Interface] и [Peer]")
+        raise ConfigImportError("Not an AmneziaWG/WireGuard config: [Interface] and [Peer] sections are required")
 
     iface = dict(iface_kv)
     mtu: Optional[int] = None
@@ -201,7 +201,7 @@ def inspect_awg_conf(content: str) -> AwgConfInfo:
         try:
             mtu = int(iface["mtu"])
         except ValueError:
-            raise ConfigImportError(f"Некорректный MTU: {iface['mtu']}")
+            raise ConfigImportError(f"Invalid MTU: {iface['mtu']}")
     return AwgConfInfo(mtu=mtu, hooks=tuple(HOOK_KEYS[k] for k in HOOK_KEYS if k in iface))
 
 
@@ -234,25 +234,25 @@ def set_conf_mtu(content: str, mtu: int) -> str:
 def _single_link(text: str, scheme: str) -> Optional[str]:
     links = [l.strip() for l in text.splitlines() if l.strip().lower().startswith(scheme)]
     if len(links) > 1:
-        raise ConfigImportError(f"В файле несколько ссылок {scheme}, оставьте одну")
+        raise ConfigImportError(f"Multiple {scheme} links found; keep only one")
     return links[0] if links else None
 
 
-def _plan_awg(content: str, from_link: bool, mtu_override: Optional[int]) -> ImportPlan:
+def _plan_awg(content: str, from_link: bool, mtu_override: Optional[int], reject_hooks: bool = False) -> ImportPlan:
     info = inspect_awg_conf(content)
     warnings: List[str] = []
     if info.hooks:
         hooks = ", ".join(info.hooks)
-        if from_link:
+        if from_link or reject_hooks:
+            source = "vpn:// link" if from_link else "Config"
             raise ConfigImportError(
-                f"Ссылка vpn:// содержит команды {hooks}. Такие ссылки не импортируются: "
-                "команды выполнились бы от root")
-        warnings.append(f"В конфиге есть {hooks}: эти команды выполнятся от root при подключении")
+                f"{source} contains {hooks} commands. Refused over network import because they execute as root")
+        warnings.append(f"Config contains {hooks}: these commands will execute as root on connect")
 
     mtu = info.mtu
     if mtu_override is not None:
         if not MTU_MIN <= mtu_override <= MTU_MAX:
-            raise ConfigImportError(f"MTU должен быть в диапазоне {MTU_MIN}–{MTU_MAX}")
+            raise ConfigImportError(f"MTU must be between {MTU_MIN} and {MTU_MAX}")
         content = set_conf_mtu(content, mtu_override)
         mtu = mtu_override
 
@@ -270,22 +270,22 @@ def _plan_awg(content: str, from_link: bool, mtu_override: Optional[int]) -> Imp
 
 def _plan_subscription(url: str, server: Optional[str], fetch: Optional[Callable[[str], str]]) -> ImportPlan:
     if fetch is None:
-        raise ConfigImportError("Подписки здесь не поддерживаются")
+        raise ConfigImportError("Subscriptions are not supported here")
     servers = parse_subscription(fetch(url))
     names = tuple(s.name for s in servers)
     picked = find_server(servers, server) if server else servers[0]
     if picked is None:
-        raise ConfigImportError(f"Сервера «{server}» нет в подписке")
+        raise ConfigImportError(f"Server '{server}' not found in subscription")
     return ImportPlan(
         kind=ConfigKind.SUBSCRIPTION,
-        content=SubscriptionConfig(url=url, server=picked.name, link=picked.link).dumps(),
-        label=f"Подписка, серверов: {len(servers)}",
+        content=SubscriptionConfig(url=url, server=picked.name, link=picked.link, servers=tuple(servers)).dumps(),
+        label=f"Subscription, {len(servers)} servers",
         servers=names,
     )
 
 
 def plan_import(text: str, mtu_override: Optional[int] = None, server: Optional[str] = None,
-                fetch: Optional[Callable[[str], str]] = None) -> ImportPlan:
+                fetch: Optional[Callable[[str], str]] = None, reject_hooks: bool = False) -> ImportPlan:
     """Detects what `text` is and returns what to store.
 
     The stored content is: the .conf text for AWG, the link itself for VLESS
@@ -302,16 +302,20 @@ def plan_import(text: str, mtu_override: Optional[int] = None, server: Optional[
     if vless:
         return ImportPlan(kind=ConfigKind.VLESS, content=vless + "\n", label=vless_label(vless))
 
+    hy2 = _single_link(stripped, "hysteria2://") or _single_link(stripped, "hy2://")
+    if hy2:
+        return ImportPlan(kind=ConfigKind.HYSTERIA2, content=hy2 + "\n", label=hysteria2_label(hy2))
+
     if stripped.startswith("{"):
         try:
             obj = json.loads(stripped)
         except ValueError as e:
-            raise ConfigImportError(f"Некорректный JSON: {e}")
+            raise ConfigImportError(f"Invalid JSON: {e}")
         cfg = validate_user_singbox(obj)
         return ImportPlan(kind=ConfigKind.SINGBOX, content=json.dumps(cfg, indent=2) + "\n",
                           label=ConfigKind.SINGBOX.label)
 
     vpn = _single_link(stripped, "vpn://")
     if vpn:
-        return _plan_awg(decode_vpn_uri(vpn), from_link=True, mtu_override=mtu_override)
-    return _plan_awg(unflatten_conf(text), from_link=False, mtu_override=mtu_override)
+        return _plan_awg(decode_vpn_uri(vpn), from_link=True, mtu_override=mtu_override, reject_hooks=True)
+    return _plan_awg(unflatten_conf(text), from_link=False, mtu_override=mtu_override, reject_hooks=reject_hooks)

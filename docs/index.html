@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VPN Deck – VPN for Steam Deck, Steam Machine and SteamOS</title>
+  <meta name="description" content="Install VPN Deck with Decky Loader. Import your AmneziaWG, WireGuard, VLESS or Hysteria2 profile by QR code and switch servers in Gaming Mode.">
+  <link rel="icon" type="image/svg+xml" href="./media/mark.svg">
+  <link rel="canonical" href="https://mrwaip.github.io/vpn-deck/">
+  <link rel="alternate" hreflang="en" href="https://mrwaip.github.io/vpn-deck/">
+  <link rel="alternate" hreflang="ru" href="https://mrwaip.github.io/vpn-deck/ru/">
+  <link rel="alternate" hreflang="x-default" href="https://mrwaip.github.io/vpn-deck/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="ru_RU">
+  <meta property="og:title" content="VPN Deck – VPN for Steam Deck, Steam Machine and SteamOS">
+  <meta property="og:description" content="Install VPN Deck with Decky Loader. Import your AmneziaWG, WireGuard, VLESS or Hysteria2 profile by QR code and switch servers in Gaming Mode.">
+  <meta property="og:image" content="https://mrwaip.github.io/vpn-deck/media/social.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="VPN Deck – VPN for Steam Deck, Steam Machine and SteamOS">
+  <meta property="og:url" content="https://mrwaip.github.io/vpn-deck/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://mrwaip.github.io/vpn-deck/media/social.jpg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "VPN Deck",
+    "inLanguage": "en",
+    "operatingSystem": "SteamOS, Linux",
+    "applicationCategory": "UtilitiesApplication",
+    "description": "Install VPN Deck with Decky Loader. Import your AmneziaWG, WireGuard, VLESS or Hysteria2 profile by QR code and switch servers in Gaming Mode.",
+    "image": "https://mrwaip.github.io/vpn-deck/media/social.jpg",
+    "url": "https://mrwaip.github.io/vpn-deck/",
+    "downloadUrl": "https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip",
+    "license": "https://github.com/MrWaip/vpn-deck/blob/main/LICENSE",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <link rel="stylesheet" href="./site.css">
+  <script src="./site.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="./"><img src="./media/mark.svg" width="36" height="36" alt="">VPN Deck</a>
+  <nav aria-label="Navigation">
+    <a href="https://github.com/MrWaip/vpn-deck">GitHub ↗</a>
+    <a href="ru/" hreflang="ru">RU</a>
+  </nav>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <h1><small>Steam Deck &amp; Steam Machine</small>VPN for SteamOS</h1>
+      <p class="lead">Connect from the Steam menu. Import your AmneziaWG, WireGuard, VLESS or Hysteria2 profile from your phone with a QR code.</p>
+      <div class="actions">
+        <a class="primary" href="#install">Install VPN Deck <span aria-hidden="true">↓</span></a>
+        <a class="play" href="./media/demo.mp4">Watch demo</a>
+      </div>
+    </div>
+    <img class="devices" src="./media/devices.svg" width="760" height="510" alt="">
+  </section>
+  <dialog aria-label="Preview">
+    <div>
+      <select aria-label="Video">
+        <option>Steam Deck OLED</option>
+        <option>Steam Machine</option>
+        <option>Phone · Sending a profile</option>
+      </select>
+      <button type="button" aria-label="Close">×</button>
+    </div>
+    <video id="demoVideo" class="demo" aria-label="Steam Deck OLED" controls playsinline preload="metadata"
+          src="./media/demo.mp4" poster="./media/demo.jpg" data-gif="./media/demo.gif">
+          <track kind="subtitles" src="./media/demo.ru.vtt" srclang="ru" label="Русский">
+          <track kind="subtitles" src="./media/demo.en.vtt" srclang="en" label="English" default>
+        </video>
+    <video id="machineVideo" class="demo" aria-label="Steam Machine" controls playsinline preload="metadata" hidden
+          src="./media/machine.mp4" poster="./media/machine.jpg" data-gif="./media/machine.gif">
+          <track kind="subtitles" src="./media/demo.ru.vtt" srclang="ru" label="Русский">
+          <track kind="subtitles" src="./media/demo.en.vtt" srclang="en" label="English" default>
+        </video>
+    <video id="phoneVideo" class="demo" aria-label="Phone" controls playsinline preload="metadata" hidden
+          src="./media/phone.mp4" data-gif="./media/phone.gif">
+        </video>
+    <p>Test network. QR scanning and the mobile form are shown in an emulator.</p>
+  </dialog>
+  <section id="install">
+    <h2>Installation</h2>
+    <p>Both methods require <a href="https://github.com/SteamDeckHomebrew/decky-loader#installation">Decky Loader</a>.</p>
+    <div class="methods" hidden>
+      <button type="button" aria-controls="desktop" aria-pressed="true">Desktop Mode</button>
+      <button type="button" aria-controls="decky" aria-pressed="false">Gaming Mode</button>
+    </div>
+    <div class="guide" id="desktop">
+      <ol>
+        <li>Select <strong>Steam → Power → Switch to Desktop</strong>.</li>
+        <li>Open <a href="#install">mrwaip.github.io/vpn-deck/</a> in a browser <strong>on your console</strong>. Click the button below to copy the entire command without typing it.
+          <div class="box cmd-box">
+            <button type="button" hidden aria-live="polite">Copy command</button>
+            <details><summary>View command</summary><code>curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837fc01ae2d529a6e4d7193a1/install.sh | bash</code></details>
+            <div class="feedback" role="status"></div>
+          </div>
+        </li>
+        <li>Minimize the browser. Open the bottom-left menu and search for <strong>Konsole</strong>. Press Steam + X for the Deck keyboard.</li>
+        <li>Right-click in Konsole (left trigger on Deck) → <strong>Paste → Enter</strong>. If asked, enter your SteamOS password.</li>
+        <li>After <strong>Done!</strong>, open Return to Gaming Mode. Go to Quick Access (···) → Decky → <strong>vpn-deck</strong>.</li>
+      </ol>
+      <video id="installVideo" class="demo" aria-label="Konsole on Steam Machine" controls playsinline preload="metadata"
+          src="./media/konsole.mp4" poster="./media/install-demo.jpg" data-gif="./media/konsole.gif">
+          <track kind="subtitles" src="./media/konsole.ru.vtt" srclang="ru" label="Русский">
+          <track kind="subtitles" src="./media/konsole.en.vtt" srclang="en" label="English" default>
+        </video>
+    </div>
+    <div class="guide" id="decky">
+      <ol>
+        <li>Quick Access (···) → Decky (plug) → ⚙ → <strong>General</strong>. Enable <strong>Developer mode</strong> in Decky.</li>
+        <li>Open <strong>Developer</strong>. Paste this link below <strong>Install Plugin from URL</strong>.
+          <div class="box zip-box">
+            <code>https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip</code>
+            <button type="button" hidden aria-live="polite">Copy ZIP link</button>
+            <div class="feedback" role="status"></div>
+          </div>
+        </li>
+        <li>Select <strong>Install</strong> and read the warning. If you trust the source, press <strong>Continue</strong> and confirm.</li>
+        <li>Open Decky → <strong>vpn-deck</strong>.</li>
+      </ol>
+      <video id="deckyVideo" class="demo" aria-label="Decky settings on Steam Deck OLED" controls playsinline preload="metadata"
+          src="./media/decky.mp4" poster="./media/decky.jpg" data-gif="./media/decky.gif">
+          <track kind="subtitles" src="./media/decky.ru.vtt" srclang="ru" label="Русский">
+          <track kind="subtitles" src="./media/decky.en.vtt" srclang="en" label="English" default>
+        </video>
+    </div>
+  </section>
+  <details class="faq">
+    <summary>Frequently asked questions</summary>
+    <h3>Does VPN Deck include a VPN subscription?</h3>
+    <p>Bring a profile or subscription link from your provider or your own server. VPN Deck manages the connection.</p>
+    <h3>How do I import a VPN on Steam Deck?</h3>
+    <p>Connect both devices to the same trusted network and turn off VPN. Open Decky → VPN Deck → Import via QR. Scan the code, paste a link or select a file on your phone, then tap Send to device.</p>
+    <h3>How do I pick a server?</h3>
+    <p>Under a subscription, select Server → Ping servers → Pick fastest. Then switch on the profile.</p>
+  </details>
+</main>
+<footer>
+  <a href="https://github.com/MrWaip/vpn-deck/blob/main/README.md">Full guide &amp; FAQ ↗</a>
+  <a href="https://github.com/MrWaip/vpn-deck/releases/latest">Latest release ↗</a>
+  <details><summary>Disclaimer</summary>
+    <div class="disclaimer"><strong>Disclaimer &amp; Limitation of Liability:</strong> VPN Deck is a technical tool for managing network configurations (AmneziaWG, WireGuard, VLESS, sing-box). Use it at your own risk. You are solely responsible for compliance with the laws of your country or region. The developer does not encourage any violation of laws and is not responsible for how or why the plugin is used.</div>
+  </details>
+</footer>
+</body>
+</html>

@@ -17,6 +17,7 @@ Json = Dict[str, Any]
 class ConfigKind(str, Enum):
     AWG = "awg"
     VLESS = "vless"
+    HYSTERIA2 = "hysteria2"
     SINGBOX = "singbox"
     SUBSCRIPTION = "subscription"  # v2ray subscription URL + picked server
 
@@ -33,14 +34,16 @@ class ConfigKind(str, Enum):
 _EXTENSIONS = {
     ConfigKind.AWG: ".conf",
     ConfigKind.VLESS: ".vless",
+    ConfigKind.HYSTERIA2: ".hy2",
     ConfigKind.SINGBOX: ".singbox.json",
     ConfigKind.SUBSCRIPTION: ".subscription",
 }
 _LABELS = {
     ConfigKind.AWG: "AWG",
     ConfigKind.VLESS: "VLESS",
+    ConfigKind.HYSTERIA2: "Hysteria2",
     ConfigKind.SINGBOX: "sing-box",
-    ConfigKind.SUBSCRIPTION: "Подписка",
+    ConfigKind.SUBSCRIPTION: "Subscription",
 }
 
 

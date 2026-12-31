@@ -1,0 +1,89 @@
+:root {
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color: #19191b;
+  background: #f7f6f2;
+  scroll-padding-top: 20px;
+}
+* { box-sizing: border-box }
+body { margin: auto; width: min(1120px, 90%) }
+h1, h2, ol, p { margin: 0 }
+header, footer, nav, .brand, .actions, .methods, dialog div { display: flex; align-items: center; gap: 24px }
+header, footer, dialog div { justify-content: space-between }
+header { height: 82px }
+a, button { color: inherit; text-underline-offset: .2em }
+a:hover, button:hover { color: #b2330a }
+button { font: inherit; cursor: pointer; border: 0; background: none; padding: 0 }
+:focus-visible { outline: 3px solid #b2330a; outline-offset: 4px }
+.brand { gap: 10px; font-size: 23px; font-weight: 780; letter-spacing: -.05em }
+nav, footer, .actions, .methods { font-weight: 580; font-size: .94rem }
+header a, .actions a { text-decoration: none }
+nav [hreflang] { border-left: 1px solid #c9c7c2; padding-left: 23px }
+.hero { display: grid; grid-template-columns: 46% 54%; align-items: center; padding: 24px 0 42px }
+.devices { width: 100%; height: auto }
+h1 { font-size: clamp(52px, 5.85vw, 79px); letter-spacing: -.052em; line-height: 1.01 }
+h1 small { display: block; font-size: 1rem; letter-spacing: -.01em; font-weight: 600; margin-bottom: 20px }
+.lead { font-size: clamp(17px, 1.55vw, 21px); color: #49494e; margin: 22px 0 30px; max-width: 39ch }
+.primary, .box button { display: inline-flex; align-items: center; justify-content: center; gap: 18px; font-weight: 650; color: white; background: #19191b; border-radius: 9px; padding: 14px 21px }
+.primary:hover, .box button:hover { color: white; background: #39393e }
+.primary span { color: #ff6a38; font-size: 1.35rem; line-height: 1 }
+.play { display: inline-flex; align-items: center; gap: 10px; font-weight: 630 }
+.play::before { content: ""; border: 7px solid transparent; border-left: 11px solid #ee4b16; border-right: 0 }
+#install { border-block: 1px solid #cfcec8; padding: 42px 0 52px }
+h2 { font-size: 2rem; line-height: 1.15; letter-spacing: -.04em }
+#install > p { margin: 10px 0 26px; color: #535258 }
+.methods { gap: 0; margin-bottom: 25px; border-bottom: 1px solid #d6d4ce }
+.methods button { padding: 0 0 11px; margin-right: 30px; margin-bottom: -1px; border-bottom: 3px solid transparent; color: #67676b }
+.methods [aria-pressed=true] { border-color: #fa531c; color: #111 }
+.guide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 6%; align-items: start }
+.guide + .guide { margin-top: 30px }
+ol { list-style: none; padding: 0; counter-reset: step }
+li { counter-increment: step; padding-left: 36px; position: relative; margin-bottom: 18px; color: #39393e }
+li:last-child { margin-bottom: 0 }
+li::before { content: counter(step); font-weight: 680; position: absolute; top: 0; left: 0; color: #b53910 }
+strong { font-weight: 650; color: #151519 }
+.box { border: 1px solid #d7d6d1; background: #fff; padding: 12px; border-radius: 10px; margin-top: 12px }
+code { display: block; font: 14px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all }
+.box button { margin-top: 12px; font-size: .9rem; width: 100%; padding: 9px 10px; border-radius: 6px }
+.feedback { color: #993312; font-size: .9rem }
+.demo { display: block; width: 100%; height: auto; background: #111; border-radius: 10px; max-height: 76vh }
+footer { flex-wrap: wrap; padding: 26px 0 38px; color: #616065; font-size: .85rem }
+.disclaimer { font-size: .83rem; max-width: 78ch; color: #616065; padding: 16px 0 }
+dialog { width: min(1040px,96%); padding: 16px; border: 0; background: #f7f6f2; border-radius: 14px; color: inherit }
+dialog::backdrop { background: #07070bd9 }
+dialog div { gap: 16px; font-size: .94rem; font-weight: 620; margin: 0 0 12px }
+dialog button { font-size: 28px; line-height: 1 }
+dialog p { font-size: .88rem; margin-top: 12px; color: #49494e }
+select { padding: 6px; background: white; border-radius: 6px; border: 1px solid #ccc; color: inherit; font: inherit; max-width: 82% }
+[hidden] { display: none !important }
+@media (max-width: 920px) {
+  .guide { grid-template-columns: minmax(0,1fr); gap: 24px }
+  .guide .demo { grid-row: 1 }
+  .actions { gap: 14px; flex-wrap: wrap }
+  .primary { padding: 12px 14px; gap: 8px }
+}
+@media (max-width: 740px) {
+  :root { font-size: 16px }
+  header { height: 68px }
+  .brand { font-size: 20px }
+  nav { gap: 15px }
+  nav [hreflang] { padding-left: 14px }
+  .hero { display: flex; flex-direction: column; align-items: start; padding: 32px 0 20px }
+  .devices { max-width: 440px; margin: 20px auto 0 }
+  h1 { font-size: clamp(39px, 10.4vw, 64px) }
+  h1 small { margin-bottom: 14px }
+  .lead { margin: 16px 0 22px; max-width: 50ch }
+  #install { padding: 28px 0 38px }
+  .methods button { margin-right: 20px }
+  .box { margin-left: -36px }
+  footer { gap: 12px }
+}
+summary { cursor: pointer }
+dialog .demo { object-fit: contain }
+.cmd-box { border: none; background: transparent; padding: 0 }
+.cmd-box button { margin: 0 0 7px; padding: 13px 15px; font-size: 1rem }
+.cmd-box summary { font-size: .86rem; color: #58585e }
+.cmd-box code { margin-top: 6px; padding: 12px; border-radius: 6px; background: #eae9e5 }
+.faq { padding: 22px 0; border-bottom: 1px solid #cfcec8 }
+.faq summary { font-weight: 650 }
+.faq h3 { margin: 20px 0 4px; font-size: 1rem }
+.faq p { color: #49494e; max-width: 72ch }

@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import socket
 import threading
-from typing import Callable, Dict, List, Optional, Protocol
+from typing import Callable, Dict, List, Optional, Protocol, Tuple
 from urllib.parse import urlsplit
 
 import decky
@@ -24,7 +24,7 @@ from .models import ConfigKind, OpResult, StoredConfig
 from .service_manager import MANAGED_PREFIX, ServiceManager
 from .settings import Settings
 from .errors import ConfigImportError
-from .singbox import VlessOptions, build_vless_config, is_ip, prepare_user_singbox, vless_server
+from .singbox import VlessOptions, build_proxy_config, is_ip, prepare_user_singbox, share_link_server
 from .singbox_manager import SingBoxManager
 from .subscription import Fetcher, SubscriptionConfig, refresh
 
@@ -95,14 +95,18 @@ class SingBoxBackend:
             host = urlsplit(sub.url).hostname
             if host:
                 direct.append(host)
-        if cfg.kind in (ConfigKind.VLESS, ConfigKind.SUBSCRIPTION):
-            server = vless_server(content)
+        if cfg.kind in (ConfigKind.VLESS, ConfigKind.HYSTERIA2, ConfigKind.SUBSCRIPTION):
+            try:
+                server = share_link_server(content)
+            except ConfigImportError as exc:
+                # A refreshed subscription can contain unsupported link options.
+                return OpResult.fail(str(exc))
             server_ip = None if is_ip(server) else self.resolver(server)
             if not is_ip(server) and server_ip is None:
-                return OpResult.fail(f"Не удалось получить адрес сервера {server}")
+                return OpResult.fail(f"Failed to resolve server address: {server}")
             options = VlessOptions(dns_server=self.settings.get("vless_dns_server"),
                                    ipv4_only=self.settings.get("vless_ipv4_only"))
-            config = build_vless_config(content, cfg.interface, server_ip, options, direct_domains=direct)
+            config = build_proxy_config(content, cfg.interface, server_ip, options, direct_domains=direct)
         else:
             config = prepare_user_singbox(json.loads(content), cfg.interface)
         return self.manager.start(cfg.interface, config)
@@ -144,7 +148,7 @@ class TunnelController:
             self.generation += 1
             cfg = self.configs.find(name)
             if cfg is None:
-                return OpResult.fail(f"Конфиг {name} не найден")
+                return OpResult.fail(f"Config '{name}' not found")
             result = self._switch_to(cfg)
             if result.success:
                 self.settings.set("last_active", cfg.name)
@@ -155,10 +159,22 @@ class TunnelController:
             self.generation += 1
             cfg = self.configs.find(name)
             if cfg is None:
-                return OpResult.fail(f"Конфиг {name} не найден")
+                return OpResult.fail(f"Config '{name}' not found")
             result = self._backend(cfg).stop(cfg.interface)
             self._forget(cfg)
             return result
+
+    def suspend_active(self) -> OpResult:
+        """Stops any running tunnel without clearing `last_active` intent.
+        Used before applying a plugin update so restore_on_boot brings it back."""
+        with self.lock:
+            self.generation += 1
+            for cfg in self.running():
+                stopped = self._backend(cfg).stop(cfg.interface)
+                if not stopped.success:
+                    decky.logger.warning(f"Suspend stop failed for {cfg.name}: {stopped.error}")
+                    return OpResult.fail(f"Failed to stop {cfg.name}: {stopped.error}")
+            return OpResult.ok()
 
     def release(self, name: str) -> None:
         """Before deleting a config: stop it if running and drop the intent."""
@@ -181,6 +197,30 @@ class TunnelController:
             if cfg is None or cfg.interface not in self.running_interfaces():
                 return None
             return self.restart(cfg)
+
+    def apply_updated_config(
+        self,
+        name: str,
+        write_fn: Callable[[], StoredConfig],
+    ) -> Tuple[StoredConfig, Optional[OpResult], bool]:
+        """Atomically stops any running tunnel with the same name (even if its
+        ConfigKind is about to change), runs `write_fn`, and restarts it if it was on.
+
+        Returns `(cfg, op_result, written)`. If stopping the active tunnel fails,
+        `write_fn` is NOT called and `written=False` so control of the live tunnel is preserved.
+        """
+        with self.lock:
+            old_cfg = self.configs.find(name)
+            was_running = old_cfg is not None and old_cfg.interface in self.running_interfaces()
+            if was_running and old_cfg is not None:
+                stopped = self._backend(old_cfg).stop(old_cfg.interface)
+                if not stopped.success:
+                    decky.logger.warning(f"Stop before overwrite failed for {old_cfg.name}: {stopped.error}")
+                    return old_cfg, OpResult.fail(f"Failed to stop active tunnel '{old_cfg.name}': {stopped.error}"), False
+            new_cfg = write_fn()
+            if not was_running:
+                return new_cfg, None, True
+            return new_cfg, self._backend(new_cfg).start(new_cfg), True
 
     # ── background actions ───────────────────────────────────────────
     def restart(self, cfg: StoredConfig) -> OpResult:
@@ -211,7 +251,7 @@ class TunnelController:
         for p in previous:
             stopped = self._backend(p).stop(p.interface)
             if not stopped.success:
-                return OpResult.fail(f"Не удалось выключить {p.name}: {stopped.error}")
+                return OpResult.fail(f"Failed to stop {p.name}: {stopped.error}")
 
         result = self._backend(cfg).start(cfg)
         if not result.success and previous:

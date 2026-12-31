@@ -15,10 +15,11 @@ DEFAULTS: Dict[str, Any] = {
     "last_active": None,
     "vless_dns_server": defaults.SINGBOX_DNS_SERVER,
     "vless_ipv4_only": defaults.SINGBOX_IPV4_ONLY,
+    "auto_update": defaults.AUTO_UPDATE,
 }
 
 # Settings the UI may change through set_setting().
-USER_EDITABLE = {"restore_on_boot", "vless_dns_server", "vless_ipv4_only"}
+USER_EDITABLE = {"restore_on_boot", "vless_dns_server", "vless_ipv4_only", "auto_update"}
 
 
 def _valid(key: str, value: Any) -> bool:

@@ -157,7 +157,7 @@ class SingBoxManager:
             time.sleep(0.2)
 
         self.stop(iface)
-        return OpResult.fail(f"sing-box: интерфейс {iface} не появился")
+        return OpResult.fail(f"sing-box: interface {iface} did not appear")
 
     def stop(self, iface: str) -> OpResult:
         pid = self._read_pid(iface)

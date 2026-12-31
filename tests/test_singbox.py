@@ -4,7 +4,10 @@ import tests.fakes  # noqa: F401
 from vpn_deck.errors import ConfigImportError
 from vpn_deck.singbox import (
     VlessOptions,
+    build_proxy_config,
     build_vless_config,
+    hysteria2_label,
+    hysteria2_outbound,
     prepare_user_singbox,
     validate_user_singbox,
     vless_label,
@@ -140,6 +143,72 @@ class UserJsonTest(unittest.TestCase):
         self.assertEqual(cfg["inbounds"][0]["interface_name"], "vd-a")
         self.assertEqual(cfg["log"], {"level": "debug", "timestamp": True})
         self.assertEqual(self.BASE["inbounds"][0]["interface_name"], "tun0")  # original untouched
+
+
+class Hysteria2Test(unittest.TestCase):
+    def test_basic_and_salamander_and_mport(self):
+        link = (
+            "hy2://user:pass%21@hy2.example:8443/"
+            "?sni=cdn.example&insecure=1&obfs=salamander&obfs-password=obkey"
+            "&mport=20000-30000,40000&upmbps=50&downmbps=200#Tokyo"
+        )
+        out = hysteria2_outbound(link, server_ip="203.0.113.2")
+        self.assertEqual(out["type"], "hysteria2")
+        self.assertEqual(out["server"], "203.0.113.2")
+        self.assertEqual(out["server_port"], 8443)
+        self.assertEqual(out["password"], "user:pass!")
+        self.assertEqual(out["tls"], {"enabled": True, "server_name": "cdn.example", "insecure": True})
+        self.assertEqual(out["obfs"], {"type": "salamander", "password": "obkey"})
+        self.assertEqual(out["server_ports"], ["20000:30000", "40000:40000"])
+        self.assertEqual((out["up_mbps"], out["down_mbps"]), (50, 200))
+        self.assertEqual(hysteria2_label(link), "Hysteria2 OBFS")
+
+        cfg = build_proxy_config(link, "vd-hy2", server_ip="203.0.113.2")
+        self.assertEqual(cfg["outbounds"][0]["type"], "hysteria2")
+
+    def test_hysteria2_scheme_and_default_port(self):
+        link = "hysteria2://secret@hy2.example?sni=hy2.example#NL"
+        out = hysteria2_outbound(link)
+        self.assertEqual(out["server_port"], 443)
+        self.assertEqual(out["password"], "secret")
+        self.assertEqual(hysteria2_label(link), "Hysteria2")
+
+    def test_hysteria2_port_hopping_in_authority(self):
+        link = "hy2://user:pass@hy2.example:123,5000-6000/?sni=cdn.example#Tokyo"
+        out = build_proxy_config(link, "vd-hy2", server_ip="203.0.113.2")["outbounds"][0]
+        self.assertEqual(out["server"], "203.0.113.2")
+        self.assertEqual(out["password"], "user:pass")
+        self.assertEqual(out["server_ports"], ["123:123", "5000:6000"])
+        self.assertNotIn("server_port", out)
+        self.assertEqual(out["tls"]["server_name"], "cdn.example")
+
+        ipv6 = hysteria2_outbound("hysteria2://pass@[2001:db8::1]:1000-2000/")
+        self.assertEqual(ipv6["server"], "2001:db8::1")
+        self.assertEqual(ipv6["server_ports"], ["1000:2000"])
+        self.assertEqual(hysteria2_outbound("hy2://pass@[2001:db8::1]/")["server_port"], 443)
+
+    def test_hysteria2_rejects_unsupported_certificate_pin(self):
+        for query in ("pinSHA256=" + "ab" * 32, "insecure=1&pinSHA256=" + "ab" * 32, "pinsha256="):
+            with self.subTest(query=query), self.assertRaisesRegex(ConfigImportError, "pinSHA256"):
+                hysteria2_label("hy2://pass@hy2.example:443/?" + query)
+
+    def test_hysteria2_errors(self):
+        for bad in (
+            "hy2://hy2.example:443",  # missing password
+            "hy2://pass@hy2.example:443?obfs=salamander",  # missing obfs-password
+            "hy2://pass@hy2.example:443?obfs=unknown&obfs-password=x",
+            "hy2://pass@hy2.example:443?mport=abc",
+            "hy2://pass@hy2.example:443?mport=65535-65536",
+            "hy2://pass@hy2.example:0",
+            "hy2://pass@hy2.example:443,0",
+            "hy2://pass@hy2.example:443,,8443",
+            "hy2://pass@hy2.example:1000-999",
+            "hy2://pass@hy2.example:443-8443?mport=123",
+            "hy2://pass@hy2.example:443?upmbps=0",
+        ):
+            with self.subTest(link=bad):
+                with self.assertRaises(ConfigImportError):
+                    hysteria2_outbound(bad)
 
 
 if __name__ == "__main__":

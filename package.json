@@ -1,12 +1,13 @@
 {
   "name": "vpn-deck",
-  "version": "3.1.0",
-  "description": "AmneziaWG VPN toggle for Decky Loader",
+  "version": "4.0.0",
+  "description": "VPN for Steam Deck and Steam Machine via Decky Loader. VLESS, Hysteria2, AmneziaWG, WireGuard, QR import and subscription latency checks.",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
     "watch": "rollup -c -w",
     "test": "echo \"Error: no test specified\" && exit 1",
+    "test:pw": "playwright test",
     "release": "release-it",
     "release:patch": "release-it patch",
     "release:minor": "release-it minor",
@@ -14,38 +15,51 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mrwaip/vpn-deck.git"
+    "url": "git+https://github.com/MrWaip/vpn-deck.git"
   },
   "keywords": [
     "decky",
-    "plugin",
+    "decky-loader",
+    "decky-plugin",
     "steam-deck",
-    "deck",
+    "steamdeck",
+    "steamos",
+    "steam-machine",
+    "bazzite",
     "vpn",
+    "vless",
+    "reality",
     "amnezia",
-    "amneziawg"
+    "amneziawg",
+    "wireguard",
+    "sing-box",
+    "v2ray",
+    "xray",
+    "qr-code"
   ],
   "author": "mrwaip",
   "license": "BSD-3-Clause",
   "bugs": {
-    "url": "https://github.com/mrwaip/vpn-deck/issues"
+    "url": "https://github.com/MrWaip/vpn-deck/issues"
   },
-  "homepage": "https://github.com/mrwaip/vpn-deck#readme",
+  "homepage": "https://github.com/MrWaip/vpn-deck#readme",
   "devDependencies": {
     "@decky/rollup": "^1.0.2",
-    "@decky/ui": "^4.11.0",
-    "@rollup/rollup-linux-x64-musl": "^4.53.3",
-    "@types/react": "19.1.1",
-    "@types/react-dom": "19.1.1",
+    "@decky/ui": "^4.12.1",
+    "@playwright/test": "^1.66.1",
+    "@rollup/rollup-linux-x64-musl": "^4.63.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "@types/webpack": "^5.28.5",
-    "release-it": "^19.0.0",
-    "rollup": "^4.53.3",
-    "typescript": "^5.6.2"
+    "release-it": "^19.2.4",
+    "rollup": "^4.63.5",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
-    "@decky/api": "^1.1.3",
-    "react-icons": "^5.3.0",
-    "tslib": "^2.7.0"
+    "@decky/api": "^1.2.0",
+    "qrcode-generator": "^2.0.4",
+    "react-icons": "^5.7.0",
+    "tslib": "^2.8.1"
   },
   "pnpm": {
     "peerDependencyRules": {

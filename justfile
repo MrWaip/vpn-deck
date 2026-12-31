@@ -26,8 +26,12 @@ typecheck:
     pyright
     pnpm exec tsc --noEmit
 
+# Browser E2E tests (Playwright: LAN/QR import UI + landing pages)
+test-pw:
+    pnpm test:pw
+
 # Everything CI runs
-check: typecheck test test-e2e
+check: typecheck test test-pw test-e2e
 
 # Build the builder image locally (used by e2e and build-binaries)
 build-image-local:
@@ -48,6 +52,13 @@ build-binaries:
 # Build plugin zip (copies binaries to bin/, packs via Decky CLI)
 build-plugin:
     bash infra/build-plugin.sh
+
+# Deploy built plugin directly to Steam Deck / Steam Machine over SSH
+deploy host="deck@steamdeck.local" key="$HOME/.ssh/id_ed25519":
+    pnpm build
+    ssh -i {{ key }} {{ host }} 'mkdir -p /tmp/vpn-deck-stage'
+    rsync -az --delete -e "ssh -i {{ key }}" main.py package.json plugin.json defaults/defaults.txt dist py_modules bin {{ host }}:/tmp/vpn-deck-stage/
+    ssh -i {{ key }} {{ host }} 'sudo rsync -a --delete /tmp/vpn-deck-stage/ /home/deck/homebrew/plugins/vpn-deck/ && sudo chmod +x /home/deck/homebrew/plugins/vpn-deck/bin/* && sudo systemctl restart plugin_loader'
 
 # Release (bump version, build, publish GitHub release)
 release bump="patch":

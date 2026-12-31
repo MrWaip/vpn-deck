@@ -74,10 +74,10 @@ class VpnUriTest(unittest.TestCase):
     def test_errors_are_readable(self):
         cases = {
             "vpn://!!!": "base64",
-            vpn_link({"containers": []}): "нет конфига",
-            vpn_link({"containers": [{"container": "openvpn", "openvpn": {}}]}): "нет конфига",
-            "vpn://" + base64.urlsafe_b64encode(b"\0\0\0\x05\x78garbage").decode(): "распаковать",
-            "vpn://" + base64.urlsafe_b64encode(b"not json").decode(): "не JSON",
+            vpn_link({"containers": []}): "No AmneziaWG/WireGuard",
+            vpn_link({"containers": [{"container": "openvpn", "openvpn": {}}]}): "No AmneziaWG/WireGuard",
+            "vpn://" + base64.urlsafe_b64encode(b"\0\0\0\x05\x78garbage").decode(): "decompression",
+            "vpn://" + base64.urlsafe_b64encode(b"not json").decode(): "not JSON",
         }
         for link, fragment in cases.items():
             with self.subTest(link=link[:30]):
@@ -188,7 +188,7 @@ class ReadFileTest(unittest.TestCase):
         self.assertTrue(read_import_file(self.write(b"\xef\xbb\xbf[Interface]")).startswith("[Interface]"))
 
     def test_limits(self):
-        for data, fragment in ((b"", "пустой"), (b"\xff\xfe\x00", "UTF-8"), (b"x" * (1024 * 1024 + 1), "1 МБ")):
+        for data, fragment in ((b"", "empty"), (b"\xff\xfe\x00", "UTF-8"), (b"x" * (1024 * 1024 + 1), "1 MB")):
             with self.subTest(fragment=fragment):
                 with self.assertRaises(ConfigImportError) as cm:
                     read_import_file(self.write(data))

@@ -66,3 +66,5 @@ binaries
 
 # Build artifacts
 amneziawg-binaries-*.tar.gz
+test-results/
+playwright-report/
