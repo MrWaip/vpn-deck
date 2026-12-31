@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# One-liner installer / updater for VPN Deck (Decky Loader plugin).
+# One-line installer / updater for VPN Deck (Decky Loader plugin).
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
+#   curl -fsSL https://mrwaip.github.io/vpn-deck/install.sh | bash
 set -euo pipefail
 
 ZIP_URL="${VPN_DECK_ZIP_URL:-https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip}"
@@ -26,6 +26,10 @@ TARGET_DIR="${PLUGINS_DIR}/vpn-deck"
 SUDO=""
 if [[ "$(id -u)" -ne 0 ]] && [[ ! -w "$PLUGINS_DIR" || ( -e "$TARGET_DIR" && ! -w "$TARGET_DIR" ) ]]; then
     if command -v sudo >/dev/null 2>&1; then
+        if ! sudo -n true 2>/dev/null; then
+            echo "==> Для установки в ${PLUGINS_DIR} нужен пароль администратора (sudo)."
+            echo "    Если пароль ещё не задан на Steam Deck — выполните сначала: passwd"
+        fi
         SUDO="sudo"
     fi
 fi

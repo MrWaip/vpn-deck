@@ -35,21 +35,21 @@
 
 Requires [Decky Loader](https://decky.xyz/). Pick whichever method is easiest:
 
-### Option 1: 2-click Installer (Desktop Mode — easiest)
-1. Download **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** in Desktop Mode.
-2. Double-click it → wait for *"Готово!"* → return to Gaming Mode.
-
-### Option 2: One-line command (Desktop Mode Konsole / SSH)
+### Option 1: One-line command (Desktop Mode Konsole / SSH — fastest)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
+curl -fsSL https://mrwaip.github.io/vpn-deck/install.sh | bash
 ```
+*(Or via raw GitHub: `curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash`)*
 
-### Option 3: Directly in Gaming Mode (Decky Developer Mode)
+### Option 2: Directly in Gaming Mode (Decky Developer Mode)
 1. Decky Loader → Settings → **General** → enable **Developer mode**.
 2. **Developer** → **Install Plugin from URL** → enter:
 ```
 https://github.com/mrwaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
+
+### Option 3: Desktop shortcut (2 clicks)
+Download **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** in Desktop Mode and double-click it (runs the same `install.sh` script in Konsole).
 
 Once installed, future updates happen in **1 click inside the plugin** (or automatically on boot if enabled in Settings).
 

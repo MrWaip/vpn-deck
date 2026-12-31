@@ -35,21 +35,21 @@
 
 Нужен установленный [Decky Loader](https://decky.xyz/). Выберите любой удобный способ:
 
-### Способ 1: Установщик в 2 клика (Desktop Mode — самый простой)
-1. Скачайте **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** в режиме рабочего стола.
-2. Дважды кликните по файлу → дождитесь надписи «Готово!» → вернитесь в Gaming Mode.
-
-### Способ 2: Одна команда в Konsole (Desktop Mode / SSH)
+### Способ 1: Одна команда в Konsole (Desktop Mode / SSH — быстрее всего)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash
+curl -fsSL https://mrwaip.github.io/vpn-deck/install.sh | bash
 ```
+*(Либо напрямую с GitHub: `curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/main/install.sh | bash`)*
 
-### Способ 3: По ссылке в Gaming Mode (Decky Developer Mode)
+### Способ 2: По ссылке прямо в Gaming Mode (Decky Developer Mode)
 1. Decky Loader → настройки → **General** → включите **Developer mode**.
 2. **Developer** → **Install Plugin from URL** → введите:
 ```
 https://github.com/mrwaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
+
+### Способ 3: Ярлык для Desktop Mode (в 2 клика)
+Скачайте **[VPN-Deck-Installer.desktop](https://github.com/MrWaip/vpn-deck/releases/latest/download/VPN-Deck-Installer.desktop)** в режиме рабочего стола и дважды кликните по нему (запустит тот же `install.sh` в Konsole).
 
 После установки обновлять плагин вручную больше не нужно — кнопка обновления появится прямо внутри VPN Deck (или включите автообновление в Настройках).
 
