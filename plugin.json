@@ -9,6 +9,7 @@
     "tags": [
       "vpn",
       "vless",
+      "hysteria2",
       "reality",
       "amneziawg",
       "wireguard",
@@ -16,7 +17,7 @@
       "v2ray",
       "root"
     ],
-    "description": "VPN in Steam Deck & SteamOS Gaming Mode: VLESS (REALITY), v2ray subscriptions with latency ping, AmneziaWG, WireGuard, sing-box, and QR import",
+    "description": "Manage your VPN in SteamOS Gaming Mode. Import profiles by QR, compare server latency and connect with VLESS, Hysteria2, AmneziaWG or WireGuard.",
     "image": "https://raw.githubusercontent.com/MrWaip/vpn-deck/main/assets/social-preview.png"
   }
 }

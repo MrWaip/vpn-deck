@@ -83,3 +83,7 @@ dialog .demo { object-fit: contain }
 .cmd-box button { margin: 0 0 7px; padding: 13px 15px; font-size: 1rem }
 .cmd-box summary { font-size: .86rem; color: #58585e }
 .cmd-box code { margin-top: 6px; padding: 12px; border-radius: 6px; background: #eae9e5 }
+.faq { padding: 22px 0; border-bottom: 1px solid #cfcec8 }
+.faq summary { font-weight: 650 }
+.faq h3 { margin: 20px 0 4px; font-size: 1rem }
+.faq p { color: #49494e; max-width: 72ch }

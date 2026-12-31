@@ -27,8 +27,6 @@ QR scanning and the mobile form are shown in an emulator. Uncut recordings · [S
 
 ## Features
 
-> This page describes the development branch. Both installers fetch the latest public release. Version 3.1.0 uses manual import. QR import, latency tests and Hysteria2 are shown in preview.
-
 - **QR Code & Short LAN Link Import** — scan a QR code from your phone (iOS / Android) or open a short local URL on your PC to send `vless://`, AmneziaVPN `vpn://`, v2ray subscription URLs, `.conf`, or sing-box `.json` over local Wi-Fi. No typing long keys on a gamepad.
 - **VLESS Subscription Latency Ping & Sorting** — measures real end-to-end VLESS / REALITY tunnel latency on demand (not just TCP port open), marks unreachable nodes at the bottom, sorts fastest servers to the top with clear labels, supports **⚡ Pick fastest**, **★ Favorites**, and remembers your last check across reboots.
 - **1-Click & Optional Auto-Updates** — checks GitHub Releases inside Gaming Mode, downloads before disconnecting VPN, preserves all configs & settings, and supports optional startup auto-update in Settings.
@@ -63,7 +61,6 @@ curl -fsSL https://raw.githubusercontent.com/MrWaip/vpn-deck/85967655034a901837f
 1. Go to Quick Access → **Decky → ⚙ → General**. Scroll down and enable **Developer mode** in Decky.
 2. Under **Developer → Install Plugin from URL**, paste the following address.
 
-
 ```
 https://github.com/MrWaip/vpn-deck/releases/latest/download/vpn-deck.zip
 ```
@@ -76,7 +73,7 @@ If you cannot paste a link, [download the ZIP](https://github.com/MrWaip/vpn-dec
 
 ## Quick start
 
-In **3.1.0** choose **Импортировать конфиг**, paste a link or select a file, then turn on the profile. For the preview build, use these steps on a trusted network. The mobile form uses local HTTP.
+Use a trusted local network for QR import. The temporary form uses HTTP. You can also import a link or a configuration file in **Manual / From File**.
 
 1. Open Quick Access Menu (`···`) → Decky → **VPN Deck**.
 2. Click **Import via QR** *(works on the same local Wi-Fi network without VPN enabled)*:
@@ -96,7 +93,7 @@ In **3.1.0** choose **Импортировать конфиг**, paste a link or
 ## FAQ
 
 **Does QR import send my VPN keys through any external server?**
-No. The plugin starts a temporary local HTTP server bound to your LAN IP only while the QR screen is open, protected by a random token. Traffic never leaves your local Wi-Fi network.
+No. The plugin starts a temporary local HTTP server bound to your LAN IP only while the QR screen is open, protected by a random token. The phone sends the profile directly to the console. If you enter a subscription URL, the console contacts your provider to fetch it.
 
 **Why does QR import say "local Wi-Fi without VPN"?**
 If a full-tunnel VPN is active on your phone or Steam Deck, local LAN addresses (`192.168.x.x`) may be routed into the tunnel instead of your router. The QR screen detects an active VPN and offers a 1-click button to turn it off.

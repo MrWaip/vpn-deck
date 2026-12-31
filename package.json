@@ -1,7 +1,7 @@
 {
   "name": "vpn-deck",
-  "version": "3.1.0",
-  "description": "VPN plugin for Steam Deck & SteamOS (Decky Loader) — VLESS REALITY, v2ray subscriptions with latency ping, AmneziaWG, WireGuard, sing-box & QR import",
+  "version": "4.0.0",
+  "description": "VPN for Steam Deck and Steam Machine via Decky Loader. VLESS, Hysteria2, AmneziaWG, WireGuard, QR import and subscription latency checks.",
   "type": "module",
   "scripts": {
     "build": "rollup -c",
