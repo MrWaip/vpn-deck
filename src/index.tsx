@@ -234,8 +234,8 @@ const COLOR_OK = "#4ade80";
 function latencyColor(ms: number | null, tested: boolean): string {
   if (!tested) return "#8b929a";
   if (ms === null) return COLOR_ERROR;
-  if (ms < 100) return COLOR_OK;
-  if (ms < 250) return COLOR_WARNING;
+  if (ms < 150) return COLOR_OK;
+  if (ms < 300) return COLOR_WARNING;
   return COLOR_ERROR;
 }
 
@@ -1485,7 +1485,7 @@ function Content() {
             onClick={() => showModal(<QrImportModal onSuccess={refreshConfigs} />)}
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
-              <FaQrcode /> Импорт по QR / с телефона
+              <FaQrcode /> Импорт по QR
             </span>
           </ButtonItem>
         </PanelSectionRow>
