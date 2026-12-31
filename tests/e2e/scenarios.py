@@ -98,7 +98,8 @@ class E2E(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.plugin = Plugin()
         for name, file in (("full", "full.conf"), ("split", "split.conf"),
-                           ("vtcp", "vless-tcp.txt"), ("vws", "vless-ws.txt")):
+                           ("vtcp", "vless-tcp.txt"), ("vws", "vless-ws.txt"),
+                           ("hy2", "hysteria2.txt")):
             r = run(cls.plugin.import_vpn_config(name, os.path.join(CFG, file)))
             assert r["success"], r
 
@@ -191,6 +192,14 @@ class E2E(unittest.TestCase):
         self.start("vws")
         self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
 
+    def test_hysteria2_tunnel_with_salamander_obfs(self):
+        self.start("hy2")
+        self.assertTrue(os.path.exists("/sys/class/net/vd-hy2"))
+        self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)
+        run(self.plugin.vpn_stop_config("hy2"))
+        self.assertTrue(wait_for(lambda: not os.path.exists("/sys/class/net/vd-hy2"), 15))
+        self.assertIn(exit_ip(), DIRECT)
+
     def test_diagnostics_reports_ok_and_failure_accurately(self):
         probes = run(self.plugin.diagnose_connectivity([
             {"name": "Echo OK", "kind": "http", "url": ECHO},
@@ -239,26 +248,29 @@ class E2E(unittest.TestCase):
             self.assertTrue(res["success"], res)
             items = {i["name"]: i for i in res["items"]}
 
-            # Fast TCP must succeed and be clearly faster than Slow TCP (250ms relay).
+            # Fast TCP and Fast HY2 must both succeed and beat Slow TCP (250ms relay).
             self.assertIsNotNone(items["Fast TCP"]["latency_ms"])
+            self.assertIsNotNone(items["Fast HY2"]["latency_ms"])
             self.assertIsNotNone(items["Slow TCP"]["latency_ms"])
             self.assertLess(items["Fast TCP"]["latency_ms"], items["Slow TCP"]["latency_ms"])
+            self.assertLess(items["Fast HY2"]["latency_ms"], items["Slow TCP"]["latency_ms"])
             self.assertGreaterEqual(items["Slow TCP"]["latency_ms"], 200)
 
-            # Both Dead Port AND Bad UUID (open port, invalid credential) must fail real VLESS probe.
+            # Both Dead Port AND Bad UUID (open port, invalid credential) must fail real probe.
             self.assertIsNone(items["Dead Port"]["latency_ms"])
             self.assertIsNone(items["Bad UUID"]["latency_ms"])
 
-            # Sorted fastest-first; fastest pointer matches Fast TCP.
-            self.assertEqual(res["servers"][:2], ["Fast TCP", "Slow TCP"])
-            self.assertEqual(res["fastest"], "Fast TCP")
+            # Sorted fastest-first; fastest two are Fast TCP and Fast HY2, followed by Slow TCP.
+            self.assertEqual(set(res["servers"][:2]), {"Fast TCP", "Fast HY2"})
+            self.assertEqual(res["servers"][2], "Slow TCP")
+            self.assertIn(res["fastest"], {"Fast TCP", "Fast HY2"})
 
             # Switch to fastest and verify persistence across Plugin reload + real tunnel traffic.
             self.assertTrue(run(self.plugin.set_subscription_server("subping", res["fastest"]))["success"])
             reloaded = Plugin()
             cached = run(reloaded.get_subscription_servers("subping"))
-            self.assertEqual(cached["servers"][:2], ["Fast TCP", "Slow TCP"])
-            self.assertEqual(cached["current"], "Fast TCP")
+            self.assertEqual(set(cached["servers"][:2]), {"Fast TCP", "Fast HY2"})
+            self.assertEqual(cached["current"], res["fastest"])
 
             self.start("subping")
             self.assertEqual(wait_exit(VIA_VLESS), VIA_VLESS)

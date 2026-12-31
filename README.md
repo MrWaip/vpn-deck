@@ -4,7 +4,7 @@
   <p><strong>Scan QR. Pick the fastest server. Flip the toggle.</strong></p>
   <p>
     Decky Loader VPN plugin for <strong>Steam Deck</strong>, <strong>Steam Machine</strong>, and any <strong>SteamOS</strong>.<br>
-    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>VLESS subscriptions</strong> with server ping, <strong>WireGuard</strong>, and <strong>sing-box</strong> — QR import from phone and one-command install.
+    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>Hysteria2</strong>, <strong>subscriptions</strong> with server ping, <strong>WireGuard</strong>, and <strong>sing-box</strong> — QR import from phone and one-command install.
   </p>
   <p>
     <a href="https://github.com/MrWaip/vpn-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MrWaip/vpn-deck?style=flat-square&color=1a9fff" alt="Latest release"></a>
@@ -27,7 +27,7 @@
 - **QR Code & Short LAN Link Import** — scan a QR code from your phone (iOS / Android) or open a short local URL on your PC to send `vless://`, AmneziaVPN `vpn://`, v2ray subscription URLs, `.conf`, or sing-box `.json` over local Wi-Fi. No typing long keys on a gamepad.
 - **VLESS Subscription Latency Ping & Sorting** — measures real end-to-end VLESS / REALITY tunnel latency on demand (not just TCP port open), marks unreachable nodes at the bottom, sorts fastest servers to the top with clear labels, supports **⚡ Pick fastest**, **★ Favorites**, and remembers your last check across reboots.
 - **1-Click & Optional Auto-Updates** — checks GitHub Releases inside Gaming Mode, downloads before disconnecting VPN, preserves all configs & settings, and supports optional startup auto-update in Settings.
-- **Supported Protocols** — VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), v2ray / Xray subscriptions (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify, v2rayN), AmneziaWG (`.conf` & AmneziaVPN `vpn://` AWG/WG), WireGuard (`.conf`), and custom `sing-box` JSON configs.
+- **Supported Protocols** — VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), Hysteria2 (`hy2://` / `hysteria2://` with salamander obfs & port hopping), v2ray / Xray subscriptions (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify, v2rayN), AmneziaWG (`.conf` & AmneziaVPN `vpn://` AWG/WG), WireGuard (`.conf`), and custom `sing-box` JSON configs.
 - **Resilient on SteamOS** — automatic reconnection after sleep, Wi-Fi/hotspot switching, router changes, and SteamOS updates (auto-repairs `/etc` AWG symlinks).
 - **Live Status & Connectivity Diagnostics** — exit country & IP, live RX/TX speed, and quick reachability checks for Steam, YouTube, Discord, Twitch, and Cloudflare.
 

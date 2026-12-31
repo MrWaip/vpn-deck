@@ -35,6 +35,25 @@ jobs:
       - run: pnpm exec tsc --noEmit
       - run: pnpm build
 
+  playwright:
+    name: Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install chromium --with-deps
+      - run: pnpm test:pw
+
   e2e:
     name: End-to-end (real awg-quick / amneziawg-go / sing-box)
     runs-on: ubuntu-latest

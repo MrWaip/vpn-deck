@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import py_compile
 import re
 import shutil
 import stat
@@ -189,14 +190,40 @@ def extract_validated_zip(zip_path: str, staging_dir: str) -> None:
                 raise ValueError(f"Invalid {meta}: {e}")
 
 
-def replace_plugin_dir(staging_dir: str, target_dir: str) -> None:
-    """Replaces `target_dir` with `staging_dir` via same-FS atomic rename, rolling back on failure."""
+def prev_backup_dir(target_dir: str) -> str:
+    abs_target = os.path.abspath(target_dir)
+    return os.path.join(os.path.dirname(abs_target), f".{os.path.basename(abs_target)}.prev")
+
+
+def _verify_staged_python(staging_dir: str) -> None:
+    """Syntax-checks staged Python entrypoints before touching the live install."""
+    targets = [os.path.join(staging_dir, "main.py")]
+    py_mod_root = os.path.join(staging_dir, "py_modules")
+    if os.path.isdir(py_mod_root):
+        for root, _, files in os.walk(py_mod_root):
+            for fname in files:
+                if fname.endswith(".py"):
+                    targets.append(os.path.join(root, fname))
+    for path in targets:
+        if os.path.isfile(path):
+            try:
+                py_compile.compile(path, doraise=True)
+            except py_compile.PyCompileError as e:
+                raise ValueError(f"Staged Python syntax check failed: {e}")
+
+
+def replace_plugin_dir(staging_dir: str, target_dir: str, keep_backup: bool = False) -> None:
+    """Replaces `target_dir` with `staging_dir` via same-FS atomic rename, rolling back on failure.
+
+    When `keep_backup=True`, the previous installation is preserved at `prev_backup_dir(target_dir)`
+    until the new version confirms startup via `PluginUpdater.cleanup_previous_backup()`.
+    """
     abs_target = os.path.abspath(target_dir)
     parent = os.path.dirname(abs_target)
     base = os.path.basename(abs_target)
     stamp = f"{int(time.time())}.{os.getpid()}"
     prepared_dir = os.path.join(parent, f".{base}.new.{stamp}")
-    backup_dir = os.path.join(parent, f".{base}.bak.{stamp}")
+    backup_dir = prev_backup_dir(abs_target) if keep_backup else os.path.join(parent, f".{base}.bak.{stamp}")
 
     # Stage fully onto the target filesystem BEFORE touching target_dir so the
     # swap itself is pure same-FS rename(2) and a copy failure never touches target_dir.
@@ -212,6 +239,8 @@ def replace_plugin_dir(staging_dir: str, target_dir: str) -> None:
 
     moved_old = False
     try:
+        if keep_backup and os.path.exists(backup_dir):
+            shutil.rmtree(backup_dir, ignore_errors=True)
         if os.path.exists(abs_target):
             os.rename(abs_target, backup_dir)
             moved_old = True
@@ -227,7 +256,7 @@ def replace_plugin_dir(staging_dir: str, target_dir: str) -> None:
                 decky.logger.error(f"Rollback failed: {rollback_err}")
         raise
     else:
-        if moved_old and os.path.exists(backup_dir):
+        if not keep_backup and moved_old and os.path.exists(backup_dir):
             shutil.rmtree(backup_dir, ignore_errors=True)
 
 
@@ -270,6 +299,13 @@ class PluginUpdater:
 
     def current_version(self) -> str:
         return read_current_version(self.plugin_dir)
+
+    def cleanup_previous_backup(self) -> None:
+        """Removes the pre-update backup once the updated plugin has booted cleanly."""
+        backup = prev_backup_dir(self.plugin_dir)
+        if os.path.isdir(backup):
+            shutil.rmtree(backup, ignore_errors=True)
+            decky.logger.info(f"Cleaned up verified previous plugin backup: {backup}")
 
     def check(self, force: bool = False) -> Json:
         now = self.clock()
@@ -439,6 +475,7 @@ class PluginUpdater:
 
             try:
                 extract_validated_zip(zip_path, staging_dir)
+                _verify_staged_python(staging_dir)
             except ValueError as e:
                 return {"success": False, "error": str(e), "version": target_version, "restarting": False}
 
@@ -472,7 +509,7 @@ class PluginUpdater:
                     }
 
             try:
-                replace_plugin_dir(staging_dir, self.plugin_dir)
+                replace_plugin_dir(staging_dir, self.plugin_dir, keep_backup=True)
                 _ensure_bin_executable(self.plugin_dir)
             except Exception as e:
                 return {"success": False, "error": f"Failed to install update: {e}", "version": target_version, "restarting": False}

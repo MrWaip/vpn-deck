@@ -9,7 +9,7 @@ from vpn_deck.errors import ConfigImportError
 from vpn_deck.importer import plan_import
 from vpn_deck.models import ConfigKind, OpResult
 from vpn_deck.settings import Settings
-from vpn_deck.subscription import SubscriptionConfig, curl_fetcher, parse_subscription, refresh
+from vpn_deck.subscription import Server, SubscriptionConfig, curl_fetcher, parse_subscription, refresh
 from vpn_deck.tunnels import SingBoxBackend
 
 UUID = "11111111-2222-3333-4444-555555555555"
@@ -25,12 +25,14 @@ def b64(text: str, urlsafe: bool = False) -> str:
 
 class ParseTest(unittest.TestCase):
     def test_base64_and_plain(self):
-        body = f"{NL}\nvmess://eyJhZGQiOiJ4In0=\n{DE}\n"
+        hy2 = "hy2://pass123@hy2.example:8443/?sni=hy2.example&obfs=salamander&obfs-password=ob#Tokyo%20HY2"
+        body = f"{NL}\nvmess://eyJhZGQiOiJ4In0=\n{DE}\n{hy2}\n"
         for variant in (body, b64(body), b64(body, urlsafe=True), b64(body)[:40] + "\n" + b64(body)[40:]):
             with self.subTest(variant=variant[:20]):
                 servers = parse_subscription(variant)
-                self.assertEqual([s.name for s in servers], ["🇳🇱 Amsterdam", "Frankfurt"])  # vmess skipped
+                self.assertEqual([s.name for s in servers], ["🇳🇱 Amsterdam", "Frankfurt", "Tokyo HY2"])  # vmess skipped
                 self.assertEqual(servers[1].link, DE)
+                self.assertEqual(servers[2].link, hy2)
 
     def test_unnamed_servers_get_numbers(self):
         self.assertEqual(parse_subscription(f"vless://{UUID}@h:1?type=tcp")[0].name, "Server 1")
@@ -133,6 +135,33 @@ class ImportTest(unittest.TestCase):
 
 
 class RefreshTest(unittest.TestCase):
+    def test_legacy_unnamed_server_follows_rotation_without_cache(self):
+        link = DE.split("#")[0]
+        rotated = link.replace("de.example", "new.example")
+        cfg = SubscriptionConfig.loads(SubscriptionConfig(URL, "Сервер 2", link).dumps())
+        fresh = refresh(cfg, lambda _: f"{NL}\n{rotated}")
+        self.assertEqual((fresh.server, fresh.link), ("Server 2", rotated))
+
+    def test_legacy_cached_names_keep_preferences_and_resolve_collisions(self):
+        named = NL.split("#")[0] + "#Server%202"
+        unnamed = DE.split("#")[0]
+        legacy = SubscriptionConfig(
+            URL, "Сервер 2", unnamed,
+            servers=(Server("Server 2", named), Server("Сервер 2", unnamed)),
+            pings={"Server 2": None, "Сервер 2": 18}, favorites=("Сервер 2",),
+        )
+        cfg = SubscriptionConfig.loads(legacy.dumps())
+        self.assertEqual(cfg.servers, tuple(parse_subscription(f"{named}\n{unnamed}")))
+        self.assertEqual(cfg.server, "Server 2 (2)")
+        self.assertEqual(cfg.favorites, ("Server 2 (2)",))
+        self.assertEqual(cfg.pings, {"Server 2": None, "Server 2 (2)": 18})
+        self.assertEqual(SubscriptionConfig.loads(cfg.dumps()), cfg)
+
+    def test_explicit_russian_server_name_is_preserved(self):
+        link = DE.split("#")[0] + "#Сервер%201"
+        cfg = SubscriptionConfig(URL, "Сервер 1", link, servers=(Server("Сервер 1", link),))
+        self.assertEqual(SubscriptionConfig.loads(cfg.dumps()), cfg)
+
     def test_refresh_picks_current_link(self):
         rotated = DE.replace(UUID, "99999999-2222-3333-4444-555555555555")
         cfg = SubscriptionConfig(URL, "Frankfurt", DE)

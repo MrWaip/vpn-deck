@@ -212,7 +212,7 @@ _PAGE_TEMPLATE = r"""<!DOCTYPE html>
 
   <div class="card">
     <label for="raw">Share link, subscription URL, or config</label>
-    <textarea id="raw" placeholder="vless://...&#10;https://... (subscription)&#10;vpn://...&#10;[Interface] ... or sing-box JSON"></textarea>
+    <textarea id="raw" placeholder="vless://...&#10;hy2://... (Hysteria2)&#10;https://... (subscription)&#10;vpn://...&#10;[Interface] ... or sing-box JSON"></textarea>
 
     <div class="row">
       <button type="button" class="btn btn-secondary" id="pasteBtn">Paste from clipboard</button>

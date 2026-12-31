@@ -17,6 +17,7 @@ from vpn_deck import (
     ConfigManager,
     Json,
     LanImportServer,
+    OpResult,
     Server,
     StoredConfig,
     SubscriptionConfig,
@@ -45,7 +46,7 @@ from vpn_deck import (
 )
 from vpn_deck import defaults as _defaults
 from vpn_deck.lan_import import is_ignored_dev
-from vpn_deck.singbox import vless_label
+from vpn_deck.singbox import hysteria2_label, vless_label
 from vpn_deck.subscription import VALID_SORT_MODES, find_server
 
 import decky
@@ -119,6 +120,7 @@ class Plugin:
             d.config_manager,
             {ConfigKind.AWG: AwgBackend(d.service_manager),
              ConfigKind.VLESS: singbox,
+             ConfigKind.HYSTERIA2: singbox,
              ConfigKind.SINGBOX: singbox,
              ConfigKind.SUBSCRIPTION: singbox},
             d.settings,
@@ -183,9 +185,21 @@ class Plugin:
             if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
                 return
             decky.logger.info(f"Auto-updating vpn-deck to {info.get('latest_version')}")
+            aborted_active = [False]
+
+            def stop_for_auto_update() -> OpResult:
+                with self.controller.lock:
+                    if self.controller.running_interfaces() and not self.settings.get("restore_on_boot"):
+                        aborted_active[0] = True
+                        return OpResult.fail("VPN became active during auto-update")
+                    return self.controller.suspend_active()
+
             res = self.updater.install(
-                stop_vpn_fn=self.controller.suspend_active,
+                stop_vpn_fn=stop_for_auto_update,
             )
+            if aborted_active[0]:
+                decky.logger.info("Aborted auto-update because VPN became active during download")
+                return
             if not res.get("success"):
                 self.record_error("auto_update", "UpdateError", str(res.get("error") or "unknown"))
         except Exception as e:
@@ -206,6 +220,11 @@ class Plugin:
         self._restore_thread.start()
         self._auto_update_thread = threading.Thread(target=self._maybe_auto_update, name="vpn-deck-autoupdate", daemon=True)
         self._auto_update_thread.start()
+        # New plugin version booted cleanly; drop previous pre-update backup if present.
+        try:
+            self.updater.cleanup_previous_backup()
+        except Exception as e:
+            decky.logger.warning(f"Cleanup of previous backup failed: {e}")
 
     # Function called first during the unload process, utilize this to handle your plugin being stopped, but not
     # completely removed
@@ -244,6 +263,8 @@ class Plugin:
         try:
             if cfg.kind is ConfigKind.VLESS:
                 return vless_label(self.config_manager.read(cfg))
+            if cfg.kind is ConfigKind.HYSTERIA2:
+                return hysteria2_label(self.config_manager.read(cfg))
             if cfg.kind is ConfigKind.SUBSCRIPTION:
                 return f"Subscription · {SubscriptionConfig.loads(self.config_manager.read(cfg)).server}"
         except (OSError, ValueError, KeyError, ConfigImportError):
@@ -581,6 +602,7 @@ class Plugin:
         base_map = {
             ConfigKind.AWG: "awg",
             ConfigKind.VLESS: "vless",
+            ConfigKind.HYSTERIA2: "hy2",
             ConfigKind.SINGBOX: "singbox",
             ConfigKind.SUBSCRIPTION: "sub",
         }
@@ -625,10 +647,23 @@ class Plugin:
             reject_hooks=reject_hooks,
         )
         with self._sub_lock:
-            cfg, reloaded = self.controller.apply_updated_config(
+            # Re-check atomically under lock so two concurrent LAN imports cannot silently overwrite each other.
+            if not allow_overwrite:
+                existing_locked = self.config_manager.find(name)
+                if existing_locked is not None:
+                    return {
+                        "success": False,
+                        "exists": True,
+                        "error": f"Config '{existing_locked.name}' already exists. Pick another name or check overwrite.",
+                    }
+            cfg, reloaded, written = self.controller.apply_updated_config(
                 name,
                 lambda: self.config_manager.write(name, plan.content, plan.kind),
             )
+        if not written:
+            err = reloaded.error if reloaded is not None and reloaded.error else "unknown"
+            self.record_error("reload", "ServiceError", err, {"interface": cfg.interface})
+            return {"success": False, "error": f"Could not replace active config: {err}"}
         self.status_probe.forget(cfg.interface)
         if reloaded is not None and not reloaded.success:
             self.record_error("reload", "ServiceError", reloaded.error or "unknown", {"interface": cfg.interface})

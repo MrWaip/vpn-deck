@@ -35,7 +35,7 @@ interface VPNError {
 }
 
 // Mirrors py_modules/vpn_deck/models.py (ConfigKind, ConnectionStatus, ...).
-type ConfigKind = "awg" | "vless" | "singbox" | "subscription";
+type ConfigKind = "awg" | "vless" | "hysteria2" | "singbox" | "subscription";
 
 interface ConfigInfo {
   name: string;
@@ -334,6 +334,7 @@ function nameFromFile(path: string): string {
 const DEFAULT_NAMES: Record<ConfigKind, string> = {
   awg: "awg",
   vless: "vless",
+  hysteria2: "hy2",
   singbox: "singbox",
   subscription: "sub",
 };
@@ -579,7 +580,7 @@ function QrImportModal({
                   {session.url}
                 </div>
                 <div style={HINT}>
-                  2. Paste vless://, subscription URL, vpn://, or pick a file — the config appears automatically.
+                  2. Paste vless://, hy2://, subscription URL, vpn://, or pick a file — the config appears automatically.
                 </div>
               </div>
             </div>
@@ -724,7 +725,7 @@ function ImportConfigModal({
         <div style={STACK}>
           <TextField
             label="Share link or subscription URL"
-            description="vpn://, vless://, https://… subscription, or sing-box JSON"
+            description="vpn://, vless://, hy2://, https://… subscription, or sing-box JSON"
             value={text}
             onChange={(e) => {
               setText(e.target.value);

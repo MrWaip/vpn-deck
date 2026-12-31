@@ -259,6 +259,49 @@ class LanImportPluginTest(unittest.TestCase):
         code, body = http_req(f"{url}/import", {"name": name1, "text": CONF, "mtu": 1280, "overwrite": True})
         self.assertTrue(json.loads(body)["success"])
 
+    def test_parallel_lan_imports_with_same_name_do_not_overwrite_without_confirmation(self):
+        import threading
+
+        started = run(self.plugin.start_lan_import())
+        url = started["url"]
+        barrier = threading.Barrier(2)
+        results: list[dict[str, Any]] = []
+
+        def worker(tag: str) -> None:
+            barrier.wait()
+            _, body = http_req(f"{url}/import", {"name": "race", "text": CONF.replace("Jc = 4", f"Jc = {tag}"), "mtu": 1280})
+            results.append(json.loads(body))
+
+        t1 = threading.Thread(target=worker, args=("4",))
+        t2 = threading.Thread(target=worker, args=("5",))
+        t1.start()
+        t2.start()
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+
+        successes = [r for r in results if r.get("success")]
+        conflicts = [r for r in results if not r.get("success") and r.get("exists")]
+        self.assertEqual(len(successes), 1, results)
+        self.assertEqual(len(conflicts), 1, results)
+
+    def test_failed_stop_of_active_tunnel_does_not_overwrite_config(self):
+        from unittest import mock
+        from vpn_deck.models import OpResult
+
+        self.assertTrue(run(self.plugin.import_text("live", CONF))["success"])
+        orig_content = run(self.plugin.get_vpn_config("live"))
+        vless_link = "vless://11111111-2222-3333-4444-555555555555@198.51.100.10:443?type=tcp#x"
+
+        with mock.patch.object(self.plugin.controller, "running_interfaces", return_value=["vd-live"]), \
+             mock.patch.object(self.plugin.controller.backends[self.plugin.config_manager.find("live").kind],  # type: ignore[union-attr]
+                               "stop", return_value=OpResult.fail("busy")):
+            res = run(self.plugin.import_text("live", vless_link))
+
+        self.assertFalse(res["success"])
+        self.assertIn("busy", res["error"])
+        # Original AWG config must remain intact on disk.
+        self.assertEqual(run(self.plugin.get_vpn_config("live")), orig_content)
+
     def test_unload_stops_lan_import(self):
         started = run(self.plugin.start_lan_import())
         self.assertTrue(started["active"])

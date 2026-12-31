@@ -4,7 +4,7 @@
   <p><strong>Отсканировал QR. Выбрал быстрый сервер. Включил VPN.</strong></p>
   <p>
     Плагин Decky Loader для <strong>Steam Deck</strong>, <strong>Steam Machine</strong> и любой <strong>SteamOS</strong>.<br>
-    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>VLESS-подписки</strong> с пингом серверов, <strong>WireGuard</strong> и <strong>sing-box</strong> — импорт по QR с телефона и установка в одну команду.
+    <strong>AmneziaWG</strong>, <strong>VLESS (REALITY)</strong>, <strong>Hysteria2</strong>, <strong>подписки</strong> с пингом серверов, <strong>WireGuard</strong> и <strong>sing-box</strong> — импорт по QR с телефона и установка в одну команду.
   </p>
   <p>
     <a href="https://github.com/MrWaip/vpn-deck/releases/latest"><img src="https://img.shields.io/github/v/release/MrWaip/vpn-deck?style=flat-square&color=1a9fff" alt="Последний релиз"></a>
@@ -27,7 +27,7 @@
 - **Импорт конфигов по QR-коду и короткой ссылке** — отсканируйте QR с телефона (iOS / Android) или откройте короткую ссылку на ПК, чтобы отправить `vless://`, AmneziaVPN `vpn://`, URL подписки, `.conf` или `.json` прямо на устройство по локальному Wi-Fi. Без ввода длинных ключей с геймпада.
 - **Замер пинга VLESS-подписок и сортировка** — проверяет реальную задержку через `sing-box` по кнопке (отсеивает нерабочие узлы и битые ключи), поднимает быстрые серверы наверх с понятными подписями (`Fast / Medium / Slow / Unreachable`), умеет **⚡ Pick fastest**, закреплять избранные ★ и сохраняет последний замер между запусками.
 - **Обновление в 1 клик и опциональное автообновление** — плагин проверяет новые релизы на GitHub и обновляется прямо внутри интерфейса (сначала скачивает архив, затем перезапускает Decky, не трогая ваши конфиги и настройки). В **Settings** можно включить **Auto-update on startup**.
-- **Поддерживаемые протоколы** — VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), v2ray / Xray-подписки (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify, v2rayN), AmneziaWG (`.conf` и AmneziaVPN `vpn://` AWG/WG), WireGuard (`.conf`) и свои конфиги `sing-box` JSON.
+- **Поддерживаемые протоколы** — VLESS (REALITY / TLS / WS / gRPC / HTTPUpgrade), Hysteria2 (`hy2://` / `hysteria2://` с salamander obfs и port hopping), v2ray / Xray-подписки (3x-ui, Marzban, Marzneshin, Remnawave, Hiddify, v2rayN), AmneziaWG (`.conf` и AmneziaVPN `vpn://` AWG/WG), WireGuard (`.conf`) и свои конфиги `sing-box` JSON.
 - **Стабильность на SteamOS** — автоподключение после перезагрузки, переживает сон, смену Wi-Fi/раздачи с телефона и обновления SteamOS (сам чинит симлинки AWG в `/etc`).
 - **Статус и диагностика связи** — страна и IP выхода, текущая скорость и быстрая проверка доступности Steam, YouTube, Discord, Twitch и Cloudflare.
 

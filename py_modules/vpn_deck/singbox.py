@@ -160,10 +160,121 @@ def vless_label(link: str) -> str:
     return " ".join(parts)
 
 
-def build_vless_config(link: str, interface: str, server_ip: Optional[str] = None,
+# ── hysteria2:// / hy2:// ───────────────────────────────────────────
+
+def _parse_hy2_ports(raw: str) -> List[str]:
+    """Converts Hysteria2 `mport` syntax (`20000-30000,40000`) to sing-box `server_ports` (`20000:30000`)."""
+    ports: List[str] = []
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if "-" in token:
+            start, end = token.split("-", 1)
+            if not (start.isdigit() and end.isdigit()):
+                raise ConfigImportError(f"Invalid Hysteria2 port range: {token}")
+            ports.append(f"{int(start)}:{int(end)}")
+        elif token.isdigit():
+            ports.append(f"{int(token)}:{int(token)}")
+        else:
+            raise ConfigImportError(f"Invalid Hysteria2 port specification: {token}")
+    return ports
+
+
+def hysteria2_outbound(link: str, server_ip: Optional[str] = None) -> Json:
+    """Maps a `hysteria2://` or `hy2://` link to a sing-box hysteria2 outbound."""
+    link = link.strip()
+    lower = link.lower()
+    if not (lower.startswith("hysteria2://") or lower.startswith("hy2://")):
+        raise ConfigImportError("Link must start with hysteria2:// or hy2://")
+    try:
+        url = urlsplit(link)
+        server = url.hostname
+        port = url.port or 443
+    except ValueError:
+        raise ConfigImportError("Corrupt Hysteria2 link")
+    if not server:
+        raise ConfigImportError("Hysteria2 link is missing server address")
+    if url.username is None:
+        raise ConfigImportError("Hysteria2 link is missing auth password")
+    password = (
+        f"{unquote(url.username)}:{unquote(url.password)}"
+        if url.password is not None
+        else unquote(url.username)
+    )
+    if not password:
+        raise ConfigImportError("Hysteria2 link is missing auth password")
+
+    p = _params(url.query)
+    tls: Json = {"enabled": True, "server_name": p.get("sni") or server}
+    if p.get("alpn"):
+        tls["alpn"] = [a.strip() for a in p["alpn"].split(",") if a.strip()]
+    if p.get("insecure") in ("1", "true") or p.get("allowInsecure") in ("1", "true"):
+        tls["insecure"] = True
+
+    out: Json = {
+        "type": "hysteria2",
+        "tag": PROXY_TAG,
+        "server": server_ip if server_ip and not is_ip(server) else server,
+        "server_port": port,
+        "password": password,
+        "tls": tls,
+    }
+
+    obfs_type = p.get("obfs", "").lower()
+    if obfs_type and obfs_type != "none":
+        if obfs_type != "salamander":
+            raise ConfigImportError(f"Hysteria2 obfs '{obfs_type}' is not supported by sing-box")
+        obfs_password = p.get("obfs-password", "")
+        if not obfs_password:
+            raise ConfigImportError("Hysteria2 salamander obfs requires obfs-password")
+        out["obfs"] = {"type": "salamander", "password": obfs_password}
+
+    if p.get("mport"):
+        server_ports = _parse_hy2_ports(p["mport"])
+        if server_ports:
+            out["server_ports"] = server_ports
+
+    for param_key, out_key in (("upmbps", "up_mbps"), ("downmbps", "down_mbps")):
+        raw_val = p.get(param_key, "")
+        if raw_val:
+            if not raw_val.isdigit() or int(raw_val) <= 0:
+                raise ConfigImportError(f"Invalid Hysteria2 {param_key}: {raw_val}")
+            out[out_key] = int(raw_val)
+
+    return out
+
+
+def hysteria2_label(link: str) -> str:
+    out = hysteria2_outbound(link)
+    return "Hysteria2 OBFS" if "obfs" in out else "Hysteria2"
+
+
+def is_hysteria2_link(link: str) -> bool:
+    lower = link.strip().lower()
+    return lower.startswith("hysteria2://") or lower.startswith("hy2://")
+
+
+def share_link_outbound(link: str, server_ip: Optional[str] = None) -> Json:
+    if is_hysteria2_link(link):
+        return hysteria2_outbound(link, server_ip=server_ip)
+    return vless_outbound(link, server_ip=server_ip)
+
+
+def share_link_server(link: str) -> str:
+    return str(share_link_outbound(link)["server"])
+
+
+def share_link_label(link: str) -> str:
+    if is_hysteria2_link(link):
+        return hysteria2_label(link)
+    return vless_label(link)
+
+
+def build_proxy_config(link: str, interface: str, server_ip: Optional[str] = None,
                        options: VlessOptions = VlessOptions(), direct_domains: Sequence[str] = ()) -> Json:
-    """Whole-device TUN config: everything via the proxy, private ranges
-    direct, DNS hijacked to DoH through the proxy.
+    """Whole-device TUN config for VLESS or Hysteria2 share links: everything via
+    the proxy, private ranges direct, DNS hijacked to DoH through the proxy.
 
     `direct_domains` bypass the proxy (matched on the sniffed TLS/HTTP host).
     Used for the subscription's own host: providers often don't let their
@@ -193,7 +304,7 @@ def build_vless_config(link: str, interface: str, server_ip: Optional[str] = Non
             "strict_route": True,
             "stack": defaults.SINGBOX_TUN_STACK,
         }],
-        "outbounds": [vless_outbound(link, server_ip), {"type": "direct", "tag": DIRECT_TAG}],
+        "outbounds": [share_link_outbound(link, server_ip), {"type": "direct", "tag": DIRECT_TAG}],
         "route": {
             "rules": [
                 {"action": "sniff"},
@@ -205,6 +316,11 @@ def build_vless_config(link: str, interface: str, server_ip: Optional[str] = Non
             "auto_detect_interface": True,
         },
     }
+
+
+def build_vless_config(link: str, interface: str, server_ip: Optional[str] = None,
+                       options: VlessOptions = VlessOptions(), direct_domains: Sequence[str] = ()) -> Json:
+    return build_proxy_config(link, interface, server_ip, options, direct_domains)
 
 
 # ── user-supplied sing-box JSON ─────────────────────────────────────

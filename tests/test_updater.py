@@ -219,13 +219,17 @@ class UpdaterPluginTest(unittest.TestCase):
         self.assertEqual(len(self.runner.called("curl")), calls_before)
         self.assertEqual(cached["latest_version"], "4.0.0")
 
-        # Install downloads, validates, replaces plugin_dir, and triggers restart.
+        # Install downloads, validates, replaces plugin_dir, preserves .prev backup, and triggers restart.
         res = run(self.plugin.install_update())
         self.assertTrue(res["success"], res)
         self.assertEqual(res["version"], "4.0.0")
         self.assertEqual(self.restarted, [True])
         with open(os.path.join(self.plugin_dir, "package.json")) as f:
             self.assertEqual(json.load(f)["version"], "4.0.0")
+        from vpn_deck.updater import prev_backup_dir
+        self.assertTrue(os.path.isdir(prev_backup_dir(self.plugin_dir)))
+        self.plugin.updater.cleanup_previous_backup()
+        self.assertFalse(os.path.exists(prev_backup_dir(self.plugin_dir)))
 
     def test_rejects_untrusted_download_url_and_flag_injection(self):
         for bad_url in (
@@ -270,6 +274,32 @@ class UpdaterPluginTest(unittest.TestCase):
         self.assertFalse(res["success"])
         self.assertIn("busy", res["error"])
         self.assertEqual(self.restarted, [])
+        with open(os.path.join(self.plugin_dir, "package.json")) as f:
+            self.assertEqual(json.load(f)["version"], "3.1.0")
+
+    def test_rejects_broken_python_syntax_before_swapping(self):
+        bad_zip = os.path.join(self.base, "syntax-err.zip")
+        make_plugin_zip(bad_zip, version="4.0.0", omit_main=True, extra_entries={"vpn-deck/main.py": "def broken(:\n"})
+        self.zip_fixture = bad_zip
+        res = run(self.plugin.install_update())
+        self.assertFalse(res["success"])
+        self.assertIn("syntax", res["error"].lower())
+        self.assertEqual(self.restarted, [])
+
+    def test_auto_update_aborts_if_vpn_starts_during_download_without_restore(self):
+        from unittest import mock
+
+        self.plugin.settings.set("auto_update", True)
+        self.plugin.settings.set("restore_on_boot", False)
+        # First check (before download): no VPN running; inside stop_vpn_fn (after download): VPN active!
+        running_seq = iter([[], [], ["vd-fin"]])
+
+        with mock.patch.object(self.plugin, "_online", return_value=True), \
+             mock.patch.object(self.plugin.controller, "running_interfaces", side_effect=lambda: next(running_seq, ["vd-fin"])):
+            self.plugin._maybe_auto_update()
+
+        self.assertEqual(self.restarted, [])
+        self.assertEqual(self.plugin.errors, [])
         with open(os.path.join(self.plugin_dir, "package.json")) as f:
             self.assertEqual(json.load(f)["version"], "3.1.0")
 

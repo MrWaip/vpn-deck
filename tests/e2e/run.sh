@@ -83,8 +83,13 @@ CONF
 client_conf "0.0.0.0/0" > "$CFG/full.conf"
 client_conf "10.66.66.0/24, 203.0.113.0/24" > "$CFG/split.conf"
 
-# ── VLESS server (sing-box) ─────────────────────────────────────────
+# ── VLESS + Hysteria2 server (sing-box) ─────────────────────────────
 UUID=$(sing-box generate uuid)
+HY2_PASS="hy2-e2e-secret"
+HY2_OBFS="hy2-obfs-key"
+sing-box generate tls-keypair hy2.test > "$CFG/hy2-tls.txt"
+awk '/BEGIN PRIVATE KEY/,/END PRIVATE KEY/' "$CFG/hy2-tls.txt" > "$CFG/hy2.key"
+awk '/BEGIN CERTIFICATE/,/END CERTIFICATE/' "$CFG/hy2-tls.txt" > "$CFG/hy2.crt"
 cat > "$CFG/vless-server.json" <<JSON
 {
   "log": {"level": "warn"},
@@ -92,7 +97,11 @@ cat > "$CFG/vless-server.json" <<JSON
     {"type": "vless", "listen": "203.0.113.2", "listen_port": 8443, "users": [{"uuid": "$UUID"}]},
     {"type": "vless", "listen": "203.0.113.2", "listen_port": 8444, "users": [{"uuid": "$UUID"}],
      "transport": {"type": "ws", "path": "/ws", "max_early_data": 2048,
-                   "early_data_header_name": "Sec-WebSocket-Protocol"}}
+                   "early_data_header_name": "Sec-WebSocket-Protocol"}},
+    {"type": "hysteria2", "listen": "203.0.113.2", "listen_port": 8446,
+     "users": [{"password": "$HY2_PASS"}],
+     "obfs": {"type": "salamander", "password": "$HY2_OBFS"},
+     "tls": {"enabled": true, "certificate_path": "$CFG/hy2.crt", "key_path": "$CFG/hy2.key"}}
   ],
   "outbounds": [{"type": "direct"}]
 }
@@ -100,6 +109,7 @@ JSON
 ip netns exec srv sing-box run -c "$CFG/vless-server.json" > "$CFG/vless-server.log" 2>&1 &
 echo "vless://$UUID@vless.test:8443?type=tcp&security=none#tcp" > "$CFG/vless-tcp.txt"
 echo "vless://$UUID@203.0.113.2:8444?type=ws&path=%2Fws%3Fed%3D2048&security=none#ws" > "$CFG/vless-ws.txt"
+echo "hy2://$HY2_PASS@vless.test:8446/?sni=hy2.test&insecure=1&obfs=salamander&obfs-password=$HY2_OBFS#Hysteria2" > "$CFG/hysteria2.txt"
 
 # v2ray subscription (base64 list of links), served like a panel would.
 mkdir -p "$CFG/sub"
@@ -135,10 +145,11 @@ while True:
 ' >/dev/null 2>&1 &
 
 FAST_LINK="vless://$UUID@203.0.113.2:8443?type=tcp&security=none#Fast TCP"
+HY2_LINK="hy2://$HY2_PASS@203.0.113.2:8446/?sni=hy2.test&insecure=1&obfs=salamander&obfs-password=$HY2_OBFS#Fast HY2"
 SLOW_LINK="vless://$UUID@203.0.113.2:8445?type=tcp&security=none#Slow TCP"
 BAD_UUID_LINK="vless://00000000-0000-0000-0000-000000000000@203.0.113.2:8443?type=tcp&security=none#Bad UUID"
 DEAD_LINK="vless://$UUID@203.0.113.2:8449?type=tcp&security=none#Dead Port"
-printf '%s\n%s\n%s\n%s\n' "$SLOW_LINK" "$BAD_UUID_LINK" "$DEAD_LINK" "$FAST_LINK" \
+printf '%s\n%s\n%s\n%s\n%s\n' "$SLOW_LINK" "$BAD_UUID_LINK" "$DEAD_LINK" "$FAST_LINK" "$HY2_LINK" \
 	| base64 -w0 > "$CFG/sub/ping"
 echo "http://198.51.100.1:8081/ping" > "$CFG/subscription-ping.txt"
 

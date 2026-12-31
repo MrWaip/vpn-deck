@@ -22,7 +22,7 @@ from .errors import ConfigImportError
 from .runner import CommandRunner
 
 Fetcher = Callable[[str], str]
-SUPPORTED_SCHEMES = ("vless://",)
+SUPPORTED_SCHEMES = ("vless://", "hysteria2://", "hy2://")
 VALID_SORT_MODES = ("speed", "original")
 
 
@@ -93,10 +93,17 @@ class SubscriptionConfig:
         raw_sort = obj.get("sort_by", "speed")
         sort_by = raw_sort if isinstance(raw_sort, str) and raw_sort in VALID_SORT_MODES else "speed"
 
+        selected = Server(str(obj["server"]), str(obj["link"]))
+        renamed = _legacy_server_names(selected, servers)
+        if renamed:
+            servers = [Server(renamed.get(s.name, s.name), s.link) for s in servers]
+            pings = {renamed.get(k, k): v for k, v in pings.items()}
+            favorites = tuple(renamed.get(k, k) for k in favorites)
+
         return cls(
             url=str(obj["url"]),
-            server=str(obj["server"]),
-            link=str(obj["link"]),
+            server=renamed.get(selected.name, selected.name),
+            link=selected.link,
             servers=tuple(servers),
             pings=pings,
             checked_at=checked_at,
@@ -124,6 +131,30 @@ def _unique_name(raw_name: str, fallback_idx: int, used: Set[str]) -> str:
             used.add(candidate)
             return candidate
         suffix += 1
+
+
+def _link_label(link: str) -> str:
+    return unquote(link.partition("#")[2]).strip()
+
+
+def _legacy_server_names(selected: Server, servers: Sequence[Server]) -> Dict[str, str]:
+    """Translate generated identifiers only. Explicit provider labels are user data."""
+    def legacy_number(server: Server) -> Optional[str]:
+        match = re.fullmatch(r"Сервер ([1-9][0-9]*)(?: \([0-9]+\))?", server.name)
+        return match.group(1) if match and not _link_label(server.link) else None
+
+    renamed: Dict[str, str] = {}
+    if any(legacy_number(s) for s in servers):
+        # Replay the parser's suffix rules when a real label collides with "Server N".
+        used: Set[str] = set()
+        for idx, server in enumerate(servers, 1):
+            renamed[server.name] = _unique_name(_link_label(server.link), idx, used)
+
+    # Older releases stored only the selection, without a cached list.
+    number = legacy_number(selected)
+    if number and selected.name not in renamed:
+        renamed[selected.name] = f"Server {number}"
+    return renamed
 
 
 def _has_plain_links(text: str) -> bool:
@@ -272,7 +303,7 @@ def _parse_xray_json(text: str) -> Optional[List[Server]]:
             servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=link))
             break
     if not servers:
-        raise ConfigImportError("No VLESS servers found in subscription")
+        raise ConfigImportError("No supported servers (VLESS / Hysteria2) found in subscription")
     return servers
 
 
@@ -304,10 +335,10 @@ def parse_subscription(body: str) -> List[Server]:
     for line in text.splitlines():
         line = line.strip()
         if line.lower().startswith(SUPPORTED_SCHEMES):
-            raw_name = unquote(line.split("#", 1)[1]).strip() if "#" in line else ""
+            raw_name = _link_label(line)
             servers.append(Server(name=_unique_name(raw_name, len(servers) + 1, used), link=line))
     if not servers:
-        raise ConfigImportError("No VLESS servers found in subscription")
+        raise ConfigImportError("No supported servers (VLESS / Hysteria2) found in subscription")
     return servers
 
 

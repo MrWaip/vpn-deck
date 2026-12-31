@@ -26,7 +26,7 @@ from . import defaults
 from ._utils import clean_env
 from .errors import ConfigImportError
 from .models import Json
-from .singbox import is_ip, vless_outbound
+from .singbox import is_ip, share_link_outbound
 from .subscription import Server
 
 Resolver = Callable[[str], Optional[str]]
@@ -70,7 +70,7 @@ def build_probe_config(
     for idx, port, link, server_ip in items:
         in_tag = f"in-{idx}"
         out_tag = f"out-{idx}"
-        out = vless_outbound(link, server_ip=server_ip)
+        out = share_link_outbound(link, server_ip=server_ip)
         out["tag"] = out_tag
         if bind_interface:
             out["bind_interface"] = bind_interface
@@ -245,7 +245,7 @@ def _probe_batch(
     host_by_idx: Dict[int, str] = {}
     for idx, srv in enumerate(batch):
         try:
-            out = vless_outbound(srv.link)
+            out = share_link_outbound(srv.link)
         except ConfigImportError:
             continue
         host = str(out["server"])

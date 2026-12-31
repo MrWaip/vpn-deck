@@ -26,8 +26,12 @@ typecheck:
     pyright
     pnpm exec tsc --noEmit
 
+# Browser E2E tests (Playwright: LAN/QR import UI + landing pages)
+test-pw:
+    pnpm test:pw
+
 # Everything CI runs
-check: typecheck test test-e2e
+check: typecheck test test-pw test-e2e
 
 # Build the builder image locally (used by e2e and build-binaries)
 build-image-local:

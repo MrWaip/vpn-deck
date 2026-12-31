@@ -28,7 +28,7 @@ from .defaults import (
 )
 from .errors import ConfigImportError
 from .models import ConfigKind, ImportPlan
-from .singbox import validate_user_singbox, vless_label
+from .singbox import hysteria2_label, validate_user_singbox, vless_label
 from .subscription import SubscriptionConfig, find_server, is_subscription_url, parse_subscription
 
 # awg-quick runs these through `eval` as root.
@@ -301,6 +301,10 @@ def plan_import(text: str, mtu_override: Optional[int] = None, server: Optional[
     vless = _single_link(stripped, "vless://")
     if vless:
         return ImportPlan(kind=ConfigKind.VLESS, content=vless + "\n", label=vless_label(vless))
+
+    hy2 = _single_link(stripped, "hysteria2://") or _single_link(stripped, "hy2://")
+    if hy2:
+        return ImportPlan(kind=ConfigKind.HYSTERIA2, content=hy2 + "\n", label=hysteria2_label(hy2))
 
     if stripped.startswith("{"):
         try:
